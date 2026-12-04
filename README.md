@@ -1,8 +1,10 @@
 # D-R Adventure
 
 A 3D island game for Grade 4 learners that teaches the Filipino D-R sound rules
-(din/rin, daw/raw, and the other pairs). Capstone project; the rebuild of the
-earlier tulay-salita build.
+(din/rin, daw/raw, and the other pairs). Capstone project.
+
+This is the rebuild. The earlier build is kept, read-only, at
+[chieeng/d-r-adventures-old](https://github.com/chieeng/d-r-adventures-old).
 
 The design documents (Proposal, SRS, SDD, GDD) are kept outside this repository.
 **The final Proposal wins** when documents disagree. Build only what the documents

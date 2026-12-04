@@ -12,7 +12,7 @@ through GitHub. Follow these steps and rules and we will not overwrite each othe
 3. Clone the repository:
 
    ```
-   git clone https://github.com/chieeng/d-r-adventure.git
+   git clone https://github.com/chieeng/d-r-adventures.git
    ```
 
 ## Every task
