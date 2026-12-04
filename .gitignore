@@ -1,0 +1,17 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Builds and export settings (export_presets.cfg can hold keystore passwords)
+/build/
+*.apk
+*.aab
+export_presets.cfg
+*.keystore
+
+# Editor and OS clutter
+*.tmp
+.DS_Store
+Thumbs.db
+__pycache__/
+*.blend1

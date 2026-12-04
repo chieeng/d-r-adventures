@@ -1,0 +1,123 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/hud.gd" id="1_hud"]
+[ext_resource type="Script" path="res://scripts/ui/virtual_joystick.gd" id="2_joystick"]
+[ext_resource type="Script" path="res://scripts/ui/talk_panel.gd" id="3_talk"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_panel"]
+content_margin_left = 24.0
+content_margin_top = 18.0
+content_margin_right = 24.0
+content_margin_bottom = 18.0
+bg_color = Color(0.99, 0.96, 0.88, 0.96)
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(0.55, 0.38, 0.2, 1)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_first"]
+content_margin_left = 20.0
+content_margin_right = 20.0
+bg_color = Color(0.2, 0.55, 0.35, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_second"]
+content_margin_left = 20.0
+content_margin_right = 20.0
+bg_color = Color(0.55, 0.5, 0.45, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[node name="HUD" type="CanvasLayer"]
+script = ExtResource("1_hud")
+
+[node name="Hint" type="Label" parent="."]
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 16.0
+offset_bottom = 60.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.1, 0.2, 0.3, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 28
+horizontal_alignment = 1
+
+[node name="Joystick" type="Control" parent="."]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 30.0
+offset_top = -270.0
+offset_right = 270.0
+offset_bottom = -30.0
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("2_joystick")
+
+[node name="TalkPanel" type="PanelContainer" parent="."]
+anchors_preset = -1
+anchor_left = 0.25
+anchor_top = 1.0
+anchor_right = 0.97
+anchor_bottom = 1.0
+offset_top = -250.0
+offset_bottom = -30.0
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBox_panel")
+script = ExtResource("3_talk")
+
+[node name="Rows" type="VBoxContainer" parent="TalkPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Speaker" type="Label" parent="TalkPanel/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.3, 0.12, 1)
+theme_override_font_sizes/font_size = 26
+text = "Speaker"
+
+[node name="Line" type="Label" parent="TalkPanel/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.15, 0.13, 0.1, 1)
+theme_override_font_sizes/font_size = 26
+text = "Line"
+autowrap_mode = 3
+
+[node name="Answers" type="HBoxContainer" parent="TalkPanel/Rows"]
+layout_mode = 2
+alignment = 2
+theme_override_constants/separation = 16
+
+[node name="FirstAnswer" type="Button" parent="TalkPanel/Rows/Answers"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 64)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBox_first")
+theme_override_styles/hover = SubResource("StyleBox_first")
+theme_override_styles/pressed = SubResource("StyleBox_first")
+text = "Oo"
+
+[node name="SecondAnswer" type="Button" parent="TalkPanel/Rows/Answers"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 64)
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBox_second")
+theme_override_styles/hover = SubResource("StyleBox_second")
+theme_override_styles/pressed = SubResource("StyleBox_second")
+text = "Mamaya na"

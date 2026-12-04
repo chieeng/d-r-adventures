@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/palm_tree.glb" id="1_model"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/blob_shadow.tscn" id="2_shadow"]
+
+[node name="PalmTree" type="Node3D"]
+metadata/block_radius = 0.45
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+
+[node name="BlobShadow" parent="." instance=ExtResource("2_shadow")]
+transform = Transform3D(2.6, 0, 0, 0, 1, 0, 0, 0, 2.6, 0.3, 0.03, 0)

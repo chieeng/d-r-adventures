@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[sub_resource type="Gradient" id="Gradient_fade"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(0, 0, 0, 0.42, 0, 0, 0, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_disc"]
+gradient = SubResource("Gradient_fade")
+width = 64
+height = 64
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_shadow"]
+transparency = 1
+shading_mode = 0
+albedo_texture = SubResource("GradientTexture2D_disc")
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_disc"]
+size = Vector2(1, 1)
+
+[node name="BlobShadow" type="MeshInstance3D"]
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_disc")
+material_override = SubResource("StandardMaterial3D_shadow")

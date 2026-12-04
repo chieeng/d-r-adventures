@@ -1,0 +1,236 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://assets/materials/sea.tres" id="1_sea"]
+[ext_resource type="PackedScene" path="res://assets/models/island_home.glb" id="2_island"]
+[ext_resource type="PackedScene" path="res://assets/models/hut.glb" id="3_hut"]
+[ext_resource type="PackedScene" path="res://assets/models/dock.glb" id="4_dock"]
+[ext_resource type="PackedScene" path="res://assets/models/raft.glb" id="5_raft"]
+[ext_resource type="PackedScene" path="res://assets/models/rock.glb" id="6_rock"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/palm_tree.tscn" id="7_palm"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/person.tscn" id="8_person"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/blob_shadow.tscn" id="9_shadow"]
+[ext_resource type="PackedScene" path="res://assets/models/hat_salakot.glb" id="10_hat"]
+[ext_resource type="Script" path="res://scripts/world/decorations.gd" id="11_deco_script"]
+[ext_resource type="PackedScene" path="res://assets/models/deco_flower_pots.glb" id="12_pots"]
+[ext_resource type="PackedScene" path="res://assets/models/deco_vegetable_garden.glb" id="13_garden"]
+[ext_resource type="PackedScene" path="res://assets/models/deco_water_pump.glb" id="14_pump"]
+[ext_resource type="PackedScene" path="res://assets/models/deco_banana_trees.glb" id="15_banana"]
+[ext_resource type="PackedScene" path="res://assets/models/deco_hammock.glb" id="16_hammock"]
+[ext_resource type="PackedScene" path="res://assets/models/deco_net_rack.glb" id="17_nets"]
+[ext_resource type="PackedScene" path="res://assets/models/deco_chicken_coop.glb" id="18_coop"]
+[ext_resource type="PackedScene" path="res://assets/models/deco_kubo_upgrade.glb" id="19_kubo"]
+[ext_resource type="Script" path="res://scripts/world/home_island.gd" id="20_island_script"]
+[ext_resource type="Script" path="res://scripts/world/player.gd" id="21_player"]
+[ext_resource type="Script" path="res://scripts/world/talk_spot.gd" id="22_talk"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="23_hud"]
+
+[sub_resource type="Environment" id="Environment_day"]
+background_mode = 1
+background_color = Color(0.62, 0.83, 0.95, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.86, 0.91, 1, 1)
+ambient_light_energy = 0.55
+fog_enabled = true
+fog_light_color = Color(0.62, 0.83, 0.95, 1)
+fog_density = 0.0025
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_sea"]
+size = Vector2(600, 600)
+
+[node name="HomeIsland" type="Node3D"]
+script = ExtResource("20_island_script")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_day")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5736, 0.8192, 0, -0.8192, 0.5736, 0, 20, 0)
+light_color = Color(1, 0.96, 0.88, 1)
+light_energy = 1.1
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.8796, 0.4756, 0, -0.4756, 0.8796, 4, 19.5, 33)
+current = true
+fov = 50.0
+
+[node name="Ground" type="Node3D" parent="."]
+
+[node name="Sea" type="MeshInstance3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_sea")
+material_override = ExtResource("1_sea")
+
+[node name="Island" parent="Ground" instance=ExtResource("2_island")]
+
+[node name="Hut" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 1.25, -3)
+metadata/block_radius = 1.75
+
+[node name="Model" parent="Hut" instance=ExtResource("3_hut")]
+
+[node name="BlobShadow" parent="Hut" instance=ExtResource("9_shadow")]
+transform = Transform3D(3.8, 0, 0, 0, 1, 0, 0, 0, 3.8, 0, 0.03, 0)
+
+[node name="Dock" parent="." instance=ExtResource("4_dock")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 2)
+
+[node name="Raft" parent="." instance=ExtResource("5_raft")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0, 4.7)
+
+[node name="Scenery" type="Node3D" parent="."]
+
+[node name="Palm1" parent="Scenery" instance=ExtResource("7_palm")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 1.25, -6)
+
+[node name="Palm2" parent="Scenery" instance=ExtResource("7_palm")]
+transform = Transform3D(0.7071, 0, -0.7071, 0, 1, 0, 0.7071, 0, 0.7071, -8, 1.25, 5)
+
+[node name="Palm3" parent="Scenery" instance=ExtResource("7_palm")]
+transform = Transform3D(1.1, 0, 0, 0, 1.1, 0, 0, 0, 1.1, 8, 1.0, -10)
+
+[node name="Palm4" parent="Scenery" instance=ExtResource("7_palm")]
+transform = Transform3D(-0.9, 0, 0, 0, 0.9, 0, 0, 0, -0.9, -11.5, 1.0, -4)
+
+[node name="Palm5" parent="Scenery" instance=ExtResource("7_palm")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3, 1.25, 8)
+
+[node name="Rock1" parent="Scenery" instance=ExtResource("6_rock")]
+transform = Transform3D(1.3, 0, 0, 0, 1.1, 0, 0, 0, 1.2, 12.5, 0.75, -5)
+metadata/block_radius = 1.3
+
+[node name="Rock2" parent="Scenery" instance=ExtResource("6_rock")]
+transform = Transform3D(0, 0, -1, 0, 0.9, 0, 1, 0, 0, -12, 0.7, 6.5)
+metadata/block_radius = 0.9
+
+[node name="Rock3" parent="Scenery" instance=ExtResource("6_rock")]
+transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, 13.4, 0.55, -3.4)
+metadata/block_radius = 0.6
+
+[node name="People" type="Node3D" parent="."]
+
+[node name="MangAmbo" parent="People" instance=ExtResource("8_person")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 1.0, 4.6)
+shirt_color = Color(0.22, 0.42, 0.7, 1)
+metadata/block_radius = 0.45
+
+[node name="Hat" parent="People/MangAmbo" instance=ExtResource("10_hat")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.63, 0)
+
+
+[node name="Decorations" type="Node3D" parent="."]
+script = ExtResource("11_deco_script")
+
+[node name="FlowerPots" type="Node3D" parent="Decorations"]
+metadata/bituin = 5
+
+[node name="PotsLeft" parent="Decorations/FlowerPots" instance=ExtResource("12_pots")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.3, 1.25, -1.4)
+metadata/block_radius = 0.5
+
+[node name="PotsRight" parent="Decorations/FlowerPots" instance=ExtResource("12_pots")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -2.7, 1.25, -1.4)
+metadata/block_radius = 0.5
+
+[node name="VegetableGarden" type="Node3D" parent="Decorations"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 1.25, -4.6)
+metadata/bituin = 12
+metadata/block_radius = 1.5
+
+[node name="Model" parent="Decorations/VegetableGarden" instance=ExtResource("13_garden")]
+
+[node name="WaterPump" type="Node3D" parent="Decorations"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.6, 1.25, -4.1)
+metadata/bituin = 22
+metadata/block_radius = 0.5
+
+[node name="Model" parent="Decorations/WaterPump" instance=ExtResource("14_pump")]
+
+[node name="BlobShadow" parent="Decorations/WaterPump" instance=ExtResource("9_shadow")]
+transform = Transform3D(1.2, 0, 0, 0, 1, 0, 0, 0, 1.2, 0, 0.03, 0)
+
+[node name="BananaTrees" type="Node3D" parent="Decorations"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5, 1.25, -0.8)
+metadata/bituin = 35
+metadata/block_radius = 1.0
+
+[node name="Model" parent="Decorations/BananaTrees" instance=ExtResource("15_banana")]
+
+[node name="BlobShadow" parent="Decorations/BananaTrees" instance=ExtResource("9_shadow")]
+transform = Transform3D(3, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0.03, 0)
+
+[node name="Hammock" type="Node3D" parent="Decorations"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1.25, -1.5)
+metadata/bituin = 50
+metadata/block_radius = 1.6
+
+[node name="Model" parent="Decorations/Hammock" instance=ExtResource("16_hammock")]
+
+[node name="BlobShadow" parent="Decorations/Hammock" instance=ExtResource("9_shadow")]
+transform = Transform3D(3.2, 0, 0, 0, 1, 0, 0, 0, 1.2, 0, 0.03, 0)
+
+[node name="NetRack" type="Node3D" parent="Decorations"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.8, 1, -0.8)
+metadata/bituin = 70
+metadata/block_radius = 1.2
+
+[node name="Model" parent="Decorations/NetRack" instance=ExtResource("17_nets")]
+
+[node name="BlobShadow" parent="Decorations/NetRack" instance=ExtResource("9_shadow")]
+transform = Transform3D(2.6, 0, 0, 0, 1, 0, 0, 0, 1.2, 0, 0.03, 0)
+
+[node name="ChickenCoop" type="Node3D" parent="Decorations"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.8, 1.25, 2.6)
+metadata/bituin = 95
+metadata/block_radius = 1.1
+
+[node name="Model" parent="Decorations/ChickenCoop" instance=ExtResource("18_coop")]
+
+[node name="BlobShadow" parent="Decorations/ChickenCoop" instance=ExtResource("9_shadow")]
+transform = Transform3D(2.4, 0, 0, 0, 1, 0, 0, 0, 2.4, 0, 0.03, 0)
+
+[node name="KuboUpgrade" type="Node3D" parent="Decorations"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 1.25, -3)
+metadata/bituin = 125
+metadata/block_radius = 2.3
+
+[node name="Model" parent="Decorations/KuboUpgrade" instance=ExtResource("19_kubo")]
+
+[node name="Player" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1.25, 5)
+script = ExtResource("21_player")
+
+[node name="Body" parent="Player" instance=ExtResource("8_person")]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, 0, 0, 0)
+shirt_color = Color(0.95, 0.75, 0.2, 1)
+
+[node name="TalkSpots" type="Node3D" parent="."]
+
+[node name="Hut" type="Marker3D" parent="TalkSpots"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 1.25, -0.9)
+script = ExtResource("22_talk")
+talk_id = "hut"
+speaker = "Bahay kubo"
+line = "Ito ang bahay mo. Gusto mo bang tingnan ang Isla Ko?"
+first_answer = "Tingnan"
+radius = 1.4
+
+[node name="MangAmbo" type="Marker3D" parent="TalkSpots"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 1, 4.6)
+script = ExtResource("22_talk")
+talk_id = "mang_ambo"
+speaker = "Mang Ambo"
+line = "Ako si Mang Ambo, gumagawa ng bangka. Manalo ka sa paligsahan sa Isla Bukal at mag-ipon ng 50 barya. Gagawin kong bangkang pangisda ang balsa mo!"
+first_answer = "Sige po!"
+radius = 1.8
+
+[node name="Dock" type="Marker3D" parent="TalkSpots"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.6, 1.04, 2)
+script = ExtResource("22_talk")
+talk_id = "dock"
+speaker = "Daungan"
+line = "Nandito ang balsa mo. Handa ka na bang maglayag?"
+first_answer = "Maglayag!"
+radius = 1.6
+
+[node name="HUD" parent="." instance=ExtResource("23_hud")]
