@@ -1,0 +1,29 @@
+[
+	{
+		"id": "din_rin",
+		"name": "Isla Bukal",
+		"pairs": ["din_rin"],
+		"items_file": "res://data/items_din_rin.json",
+		"game": "fishing",
+		"contexts": ["vowel", "consonant", "wy"],
+		"review_share": 0.0,
+		"stations": [
+			{"id": "pampang", "type": "build"},
+			{"id": "palengke", "type": "repair"},
+			{"id": "paligsahan", "type": "test"}
+		]
+	},
+	{
+		"id": "daw_raw",
+		"name": "Isla Loro",
+		"pairs": ["daw_raw"],
+		"items_file": "res://data/items_daw_raw.json",
+		"game": "running",
+		"contexts": ["vowel", "consonant", "wy"],
+		"review_share": 0.3,
+		"stations": [
+			{"id": "takbo", "type": "run"},
+			{"id": "paligsahan", "type": "test"}
+		]
+	}
+]

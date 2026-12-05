@@ -1,23 +1,117 @@
 extends Node
-## Entry point. Switches between screens (SDD 2: main.gd).
+## Entry point. Switches between screens (SDD 2: main.gd):
+##   start screen -> home island -> (Isla Ko over the home island)
+##                -> sea -> island hub -> station -> island hub -> sea -> home island
+## Mang Ambo builds the boat (REQ-201) through Boat and Store.
 
 const HOME_ISLAND := preload("res://scenes/world/home_island.tscn")
-const COMING_SOON := "Malapit na!"  # [Coming soon!] placeholder until the screen is built
 
-var _home: Node
+var _screen: Node  ## the screen being shown
+var _home: Node    ## the home island while it is the screen, else null
+var _isla_ko: Control
 
 
 func _ready() -> void:
+	show_start()
+
+
+func show_start() -> void:
+	var start := StartScreen.new()
+	start.started.connect(show_home)
+	_switch_to(start)
+
+
+func show_home() -> void:
 	_home = HOME_ISLAND.instantiate()
-	add_child(_home)
+	_switch_to(_home)
 	_home.talk_chosen.connect(_on_talk_chosen)
+	_home.set_shirt(IslaKo.SHIRTS[clampi(int(Store.current.shirt), 0, IslaKo.SHIRTS.size() - 1)].color)
+	_update_mang_ambo()
+
+
+func show_isla_ko() -> void:
+	var layer := UiKit.overlay(_home, 20)
+	_isla_ko = IslaKo.new()
+	_isla_ko.decorations = _home.get_node("Decorations")
+	layer.add_child(_isla_ko)
+	_isla_ko.shirt_chosen.connect(_home.set_shirt)
+	_isla_ko.closed.connect(func() -> void:
+		layer.get_parent().queue_free()
+		_isla_ko = null)
+
+
+func show_sea(start_area: String = "") -> void:
+	var sea := SailScreen.new()
+	sea.start_area = start_area
+	sea.docked.connect(func(area_id: String) -> void:
+		if area_id.is_empty():
+			show_home()
+		else:
+			show_island(area_id))
+	_switch_to(sea)
+
+
+func show_island(area_id: String, message: String = "") -> void:
+	Store.current.last_area = area_id
+	Store.save()
+	var hub := IslandScreen.new()
+	hub.area_id = area_id
+	hub.station_chosen.connect(show_station.bind(area_id))
+	hub.to_sea.connect(show_sea.bind(area_id))
+	_switch_to(hub)
+	hub.show_message(message)
+
+
+func show_station(station_id: String, area_id: String) -> void:
+	var station := StationScreen.new()
+	station.area_id = area_id
+	station.station_id = station_id
+	station.finished.connect(func(message: String) -> void: show_island(area_id, message))
+	_switch_to(station)
+
+
+## The screen being shown (for the play-through test).
+func screen() -> Node:
+	return _screen
+
+
+func _switch_to(node: Node) -> void:
+	if _screen:
+		_screen.queue_free()
+	_home = node if node.has_signal("talk_chosen") else null
+	_screen = node
+	add_child(node)
 
 
 func _on_talk_chosen(talk_id: String) -> void:
 	match talk_id:
-		"hut":  # opens Isla Ko (REQ-103), not built yet
-			_home.show_hint(COMING_SOON + " (Isla Ko)")
-		"dock":  # opens the sea (REQ-104), not built yet
-			_home.show_hint(COMING_SOON + " (Paglalayag)")
-		# "mang_ambo": only explains the goal for now; the boat offer (REQ-201)
-		# needs coins and the medal, which come with the fishing island.
+		"hut":
+			show_isla_ko()
+		"dock":
+			show_sea()
+		"mang_ambo":
+			if Boat.upgrade(Store.current):
+				Store.notify_changed()
+				_home.show_hint(Texts.BOAT_DONE)
+				_update_mang_ambo()
+			elif not Boat.has_boat(Store.current):
+				_home.show_hint(_missing_for_boat())
+
+
+## Mang Ambo's line follows the boat state (UC-201).
+func _update_mang_ambo() -> void:
+	var profile: Dictionary = Store.current
+	if Boat.has_boat(profile):
+		_home.set_talk("mang_ambo", Texts.AMBO_HAS_BOAT, Texts.AMBO_THANKS)
+	elif Boat.can_upgrade(profile):
+		_home.set_talk("mang_ambo", Texts.AMBO_OFFER % int(profile.coins), Texts.AMBO_OFFER_YES)
+
+
+func _missing_for_boat() -> String:
+	var parts: Array[String] = []
+	var missing := Boat.coins_missing(Store.current)
+	if missing > 0:
+		parts.append(Texts.AMBO_NEED_COINS % missing)
+	if Boat.REQUIRE_MEDAL and not Boat.has_medal(Store.current):
+		parts.append(Texts.AMBO_NEED_MEDAL)
+	return " ".join(parts)

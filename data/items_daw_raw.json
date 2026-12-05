@@ -1,0 +1,98 @@
+[
+	{
+		"id": "daw_raw-v01",
+		"sentence": "Pupunta ___ sila sa plasa mamaya.",
+		"word_before": "Pupunta",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v02",
+		"sentence": "Masaya ___ ang pista sa kabilang bayan.",
+		"word_before": "Masaya",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v03",
+		"sentence": "Siya ___ ang nanalo sa paligsahan.",
+		"word_before": "Siya",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v04",
+		"sentence": "Sarado ___ ang tindahan ngayong Linggo.",
+		"word_before": "Sarado",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-c01",
+		"sentence": "Darating ___ si Lola bukas.",
+		"word_before": "Darating",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c02",
+		"sentence": "Uulan ___ mamayang hapon.",
+		"word_before": "Uulan",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c03",
+		"sentence": "Walang pasok ___ bukas.",
+		"word_before": "pasok",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c04",
+		"sentence": "Masarap ___ ang luto ni Nanay.",
+		"word_before": "Masarap",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-w01",
+		"sentence": "Ikaw ___ ang susunod na babasa.",
+		"word_before": "Ikaw",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w02",
+		"sentence": "Matibay ___ ang bagong bangka ni Mang Ambo.",
+		"word_before": "Matibay",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w03",
+		"sentence": "Sumayaw ___ sila kagabi sa plasa.",
+		"word_before": "Sumayaw",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w04",
+		"sentence": "Ayaw ___ niya ng ampalaya.",
+		"word_before": "Ayaw",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	}
+]

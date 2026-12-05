@@ -1,0 +1,146 @@
+[
+	{
+		"id": "din_rin-v01",
+		"sentence": "Masaya ___ ang mga bata sa pista.",
+		"word_before": "Masaya",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v02",
+		"sentence": "Ako ___ ay pupunta sa palengke.",
+		"word_before": "Ako",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v03",
+		"sentence": "Si Ana ___ ang kumanta sa programa.",
+		"word_before": "Ana",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v04",
+		"sentence": "Gusto ko ___ ng hinog na mangga.",
+		"word_before": "ko",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v05",
+		"sentence": "Maganda ___ ang bahay nila.",
+		"word_before": "Maganda",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v06",
+		"sentence": "Bumili ___ si Nanay ng gulay.",
+		"word_before": "Bumili",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-c01",
+		"sentence": "Gutom ___ si Ben pagkatapos maglaro.",
+		"word_before": "Gutom",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c02",
+		"sentence": "Malinis ___ ang aming silid-aralan.",
+		"word_before": "Malinis",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c03",
+		"sentence": "Kumain ___ kami ng isda kanina.",
+		"word_before": "Kumain",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c04",
+		"sentence": "Masipag ___ si Lito sa bukid.",
+		"word_before": "Masipag",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c05",
+		"sentence": "Uminom ___ ng gatas si Pedro.",
+		"word_before": "Uminom",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c06",
+		"sentence": "Malakas ___ ang ulan kahapon.",
+		"word_before": "Malakas",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-w01",
+		"sentence": "Sumayaw ___ si Lea sa palatuntunan.",
+		"word_before": "Sumayaw",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w02",
+		"sentence": "Ikaw ___ ay inaanyayahan sa kaarawan.",
+		"word_before": "Ikaw",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w03",
+		"sentence": "Malinaw ___ ang tubig sa ilog.",
+		"word_before": "Malinaw",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w04",
+		"sentence": "Matibay ___ ang tulay sa aming baryo.",
+		"word_before": "Matibay",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w05",
+		"sentence": "Sumigaw ___ ang kapatid ko sa tuwa.",
+		"word_before": "Sumigaw",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w06",
+		"sentence": "Tunay ___ ang sinabi ng guro.",
+		"word_before": "Tunay",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	}
+]

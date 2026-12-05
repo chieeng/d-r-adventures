@@ -1,0 +1,133 @@
+class_name Texts
+extends RefCounted
+## Every Filipino line of the learning core in one place, so the teacher check
+## (GDD Open decision 10) can review them together. [English] follows each line.
+## Feedback never says "mali" [wrong]; the standard form is "mas wasto" [more correct]
+## (REQ-112; KWF, 2014, p. 36).
+
+const GAME_FISHING := "fishing"
+const GAME_RUNNING := "running"
+
+## 1st miss: a hint in the game's own terms that points to the ending (REQ-112).
+## {e} = the ending letters. Fishing lines follow the SRS example (UC-112); the
+## running lines and the vowel/w-y/exception fishing lines still need the teacher check.
+const HINTS := {
+	GAME_FISHING: {
+		"consonant": "Matigas ang buntot, sumabit ang tali! Ang dulo ay '{e}'.",
+			# [The tail is hard, the line got caught! The ending is '{e}'.]
+		"vowel": "Malambot ang buntot, dumulas ang isda! Ang dulo ay '{e}'.",
+			# [The tail is soft, the fish slipped away! The ending is '{e}'.]
+		"wy": "Malambot ang buntot, dumulas ang isda! Ang dulo ay '{e}'.",
+		"exception": "May tinik ang buntot! Tingnan ang dulo: '-{e}'.",
+			# [The tail is spiny! Look at the ending: '-{e}'.]
+	},
+	GAME_RUNNING: {
+		"consonant": "Napaatras ka! Tingnan ang dulo ng salita: '{e}'.",
+			# [You stepped back! Look at the end of the word: '{e}'.]
+		"vowel": "Napaatras ka! Tingnan ang dulo ng salita: '{e}'.",
+		"wy": "Napaatras ka! Tingnan ang dulo ng salita: '{e}'.",
+		"exception": "Napaatras ka! Tingnan ang dulo ng salita: '-{e}'.",
+	},
+}
+
+## 2nd miss and later: the rule in words. {w} = the word as written, {e} = ending,
+## {a} = the standard ("mas wasto") form.
+const RULES := {
+	"consonant": "Ang '{w}' ay nagtatapos sa katinig na '{e}'. Kapag katinig ang dulo, mas wasto ang '{a}'.",
+		# ['{w}' ends in the consonant '{e}'. When the ending is a consonant, '{a}' is more correct.]
+	"vowel": "Ang '{w}' ay nagtatapos sa patinig na '{e}'. Kapag patinig ang dulo, mas wasto ang '{a}'.",
+		# ['{w}' ends in the vowel '{e}'. When the ending is a vowel, '{a}' is more correct.]
+	"wy": "Ang '{w}' ay nagtatapos sa '{e}'. Kapag 'w' o 'y' ang dulo, mas wasto ang '{a}'.",
+		# ['{w}' ends in '{e}'. When the ending is 'w' or 'y', '{a}' is more correct.]
+	"exception": "Ang '{w}' ay nagtatapos sa '-{e}'. Kapag -ra, -ri, -raw o -ray ang dulo, mas wasto ang '{a}' para hindi magkasunod ang dalawang 'r'.",
+		# ['{w}' ends in '-{e}'. After -ra, -ri, -raw or -ray, '{a}' is more correct so two r sounds do not follow each other.]
+}
+
+const EXAMPLE := "Halimbawa: {s}"  # [For example: {s}]
+const STAMP_EARNED := "May selyo ka na ngayong araw!"  # [You have today's stamp!]
+const NEW_DECORATION := "Bago sa isla mo: {d}"  # [New on your island: {d}]
+const STATION_PASSED := "Galing! Bukas na ang susunod na lugar."  # [Great! The next place is open.]
+const AREA_MASTERED := "Nanalo ka sa paligsahan! Bukas na ang susunod na isla."
+	# [You won the contest! The next island is open.]
+const STATION_LOCKED := "Tapusin muna ang naunang lugar."  # [Finish the earlier place first.]
+const CODE_TOO_SHORT := "Maikli ang code. Gumamit ng 2 hanggang 10 titik o numero."
+	# [The code is short. Use 2 to 10 letters or numbers.]
+
+# --- home island, Isla Ko, boat and sailing (REQ-101 to REQ-104, REQ-201) ---
+const START_TITLE := "D-R Adventure"
+const START_SAVED := "Ituloy ang laro:"  # [Continue playing:]
+const START_NEW := "Bagong manlalaro"  # [New player]
+const START_CODE := "Code mo"  # [Your code]
+const START_GRADE := "Baitang"  # [Grade]
+const START_GO := "Simulan"  # [Start]
+const HINT_WALK_FIRST := "Gamitin ang joystick para maglakad."  # [Use the joystick to walk.]
+
+const AMBO_OFFER := "May %d barya ka na at ang medalya ng Isla Bukal! Gagawin ko na ba ang bangka mo?"
+	# [You have %d coins and the Isla Bukal medal! Shall I build your boat now?]
+const AMBO_OFFER_YES := "Oo, gawin na!"  # [Yes, build it!]
+const AMBO_NEED_COINS := "Kulang ka pa ng %d barya."  # [You still need %d coins.]
+const AMBO_NEED_MEDAL := "Kailangan mo rin ang medalya ng Isla Bukal."  # [You also need the Isla Bukal medal.]
+const AMBO_HAS_BOAT := "Ang ganda ng bangka mo! Mag-ingat sa paglalayag."  # [Your boat is lovely! Sail safely.]
+const AMBO_THANKS := "Salamat po!"  # [Thank you!]
+const BOAT_DONE := "Tapos na ang bangka mo!"  # [Your boat is done!]
+
+const ISLA_KO_TITLE := "Isla Ko"  # [My Island]
+const ISLA_KO_BITUIN := "Bituin mo: %d"  # [Your bituin: %d]
+const ISLA_KO_DECORATIONS := "Mga palamuti"  # [Decorations]
+const ISLA_KO_NEEDS := "%d bituin pa"  # [%d more bituin]
+const ISLA_KO_SHIRTS := "Kulay ng damit"  # [Shirt colour]
+const SHIRT_WORN := "Suot"  # [Wearing]
+const ISLA_KO_STAMPS := "Mga selyo: %d"  # [Stamps: %d]
+const ISLA_KO_JOURNAL := "Talaan ng Huli"  # [Catch journal]
+const JOURNAL_EMPTY := "Wala pang laman. Mangisda muna!"  # [Nothing yet. Go fishing first!]
+const BACK := "Balik"  # [Back]
+const LATER := "Mamaya na"  # [Later]
+
+const SAIL_HINT := "Gamitin ang joystick para maglayag."  # [Use the joystick to sail.]
+const SAIL_DOCK_ASK := "Narito ka na sa %s. Dadaong ka ba?"  # [You are at %s. Will you dock?]
+const SAIL_DOCK := "Dumaong"  # [Dock]
+const SAIL_BUOYS := "Hindi makalampas ang balsa sa mga boya. Magpagawa ng bangka kay Mang Ambo."
+	# [The raft cannot pass the buoys. Ask Mang Ambo to build a boat.]
+const SAIL_FIND_DOCK := "Pumunta sa dilaw na bilog sa dulo ng daungan para dumaong."
+	# [Go to the yellow ring at the end of the dock to dock.]
+const SAIL_NO_DOCK := "Wala pang daungan sa islang iyan. Malapit na!"  # [That island has no dock yet. Coming soon!]
+const SAIL_LOCKED := "Manalo muna sa paligsahan ng naunang isla."  # [Win the earlier island's contest first.]
+const HOME_NAME := "Isla Tahanan"  # [Home Island]
+
+const HUB_TO_SEA := "Bumalik sa dagat"  # [Back to the sea]
+const HUB_PASSED := "Tapos na"  # [Done]
+const HUB_LOCKED := "Sarado pa"  # [Not open yet]
+const COINS := "Barya: %d"  # [Coins: %d]
+const BITUIN := "Bituin: %d"  # [Bituin: %d]
+const TODAY := "Ngayon: %d/12"  # [Today: %d/12]
+const LAMP_NAMES := {"vowel": "Patinig", "consonant": "Katinig", "wy": "W at Y", "exception": "-ra -ri"}
+	# [Vowel, Consonant, W and Y, -ra -ri]
+
+const PRACTICE_NEXT := "Susunod"  # [Next]
+const PRACTICE_KEEP := "SARIWA"  # [Fresh: keep it]
+const PRACTICE_THROW := "IBALIK"  # [Throw it back]
+const PRACTICE_NOT_FRESH := "Hindi pa sariwa!"  # [Not fresh yet!]
+const PRACTICE_CAUGHT := "Huli!"  # [Caught!]
+const PRACTICE_PROGRESS := "Tama sa huling 10: %d/8"  # [Right in the last 10: %d/8]
+const PRACTICE_LOOK := "Tingnan ang dulo: '%s'"  # [Look at the ending: '%s']
+## Move names: the R-named move gives the r form, the D-named move the d form.
+const MOVES := {
+	GAME_FISHING: {"r": "ROLYO", "d": "DAGIT"},
+	GAME_RUNNING: {"r": "RAGASA", "d": "DAPA"},
+}
+
+
+## Game-terms hint for the 1st miss.
+static func hint(game: String, context: String, ending: String) -> String:
+	var lines: Dictionary = HINTS.get(game, HINTS[GAME_FISHING])
+	return String(lines.get(context, lines["consonant"])).format({"e": ending})
+
+
+## The rule in words for the 2nd and later misses.
+static func rule(word_before: String, context: String, ending: String, answer: String) -> String:
+	var line: String = RULES.get(context, RULES["consonant"])
+	return line.format({"w": word_before.strip_edges().rstrip(".,!?;:"), "e": ending, "a": answer})
+
+
+static func example(sentence: String) -> String:
+	return EXAMPLE.format({"s": sentence})

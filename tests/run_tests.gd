@@ -1,0 +1,547 @@
+extends SceneTree
+## Headless checks for the learning core. Run from the project folder:
+##   godot --headless --path . -s res://tests/run_tests.gd
+## Exits with code 0 when every check passes, 1 otherwise. Writes only to
+## user://test_* files, never to the learners' profiles.json or research logs.
+
+const TEST_PROFILES := "user://test_profiles.json"
+const TEST_LOGS := "user://test_logs"
+
+var _checks := 0
+var _failures: Array[String] = []
+var _test := ""
+
+
+func _initialize() -> void:
+	for method in get_method_list():
+		var name: String = method.name
+		if name.begins_with("test_"):
+			_test = name
+			call(name)
+	print("%d checks, %d failed" % [_checks, _failures.size()])
+	for failure in _failures:
+		printerr("FAIL " + failure)
+	quit(0 if _failures.is_empty() else 1)
+
+
+func check(condition: bool, what: String) -> void:
+	_checks += 1
+	if not condition:
+		_failures.append("%s: %s" % [_test, what])
+
+
+func check_eq(actual: Variant, expected: Variant, what: String) -> void:
+	check(actual == expected, "%s (got %s, expected %s)" % [what, actual, expected])
+
+
+# --- helpers ---
+
+func _areas() -> Array:
+	return JSON.parse_string(FileAccess.get_file_as_string("res://data/areas.json"))
+
+
+func _bank(pair: String) -> Array:
+	return ItemBank.load_file("res://data/items_%s.json" % pair).items
+
+
+func _trainer(station_id: String, profile: Dictionary = {}, area_index: int = 0) -> Trainer:
+	var areas := _areas()
+	if profile.is_empty():
+		profile = Profile.create("ANA-04", 4, areas)
+	var area: Dictionary = areas[area_index]
+	var review: Array = _bank("din_rin") if area_index == 1 else []
+	var next_id: String = areas[area_index + 1].id if area_index + 1 < areas.size() else ""
+	var trainer := Trainer.new(profile, area, station_id, _bank(area.id), review, next_id)
+	trainer.rng.seed = 7
+	trainer.today = "2026-12-05"
+	return trainer
+
+
+## Answers `count` sentences right (or wrong then right) on the first attempt.
+func _play(trainer: Trainer, count: int, correct := true) -> Dictionary:
+	var result := {}
+	for i in count:
+		var shown := trainer.next_round()
+		if correct:
+			result = trainer.submit(shown.answer)
+		else:
+			trainer.submit(_other(shown))
+			result = trainer.submit(shown.answer)
+	return result
+
+
+func _other(shown: Dictionary) -> String:
+	for word in shown.options:
+		if word != shown.answer:
+			return word
+	return ""
+
+
+func _set_help(profile: Dictionary, level: int) -> void:
+	for context in ["vowel", "consonant", "wy", "exception"]:
+		profile.help[context] = {"level": level, "streak": 0}
+
+
+# --- RuleEngine (REQ-109) ---
+
+func test_vowels() -> void:
+	for word in ["Masaya", "ako", "bumili", "libro", "bunso"]:
+		var d := RuleEngine.decide(word, "din_rin")
+		check_eq(d.context, "vowel", word)
+		check_eq(d.answer, "rin", word)
+		check_eq(d.other, "din", word)
+
+
+func test_consonants() -> void:
+	for word in ["Gutom", "malinis", "kumain", "masipag", "uulan", "aklat"]:
+		var d := RuleEngine.decide(word, "din_rin")
+		check_eq(d.context, "consonant", word)
+		check_eq(d.answer, "din", word)
+
+
+func test_semivowels() -> void:
+	for word in ["ikaw", "Sumayaw", "matibay", "tunay"]:
+		var d := RuleEngine.decide(word, "daw_raw")
+		check_eq(d.context, "wy", word)
+		check_eq(d.answer, "raw", word)
+
+
+func test_exceptions() -> void:
+	var cases := {"pera": "ra", "mura": "ra", "pari": "ri", "maaraw": "raw", "araw": "raw", "saray": "ray"}
+	for word in cases:
+		var d := RuleEngine.decide(word, "din_rin")
+		check_eq(d.context, "exception", word)
+		check_eq(d.answer, "din", word)
+		check_eq(d.ending, cases[word], word + " ending")
+
+
+func test_ro_and_re_are_not_exceptions() -> void:
+	check_eq(RuleEngine.decide("libro", "din_rin").answer, "rin", "libro")
+	check_eq(RuleEngine.decide("sore", "din_rin").answer, "rin", "sore")
+	check_eq(RuleEngine.decide("puro", "doon_roon").answer, "roon", "puro")
+
+
+func test_all_pairs() -> void:
+	var expected := {
+		"din_rin": ["rin", "din"], "daw_raw": ["raw", "daw"], "dito_rito": ["rito", "dito"],
+		"diyan_riyan": ["riyan", "diyan"], "doon_roon": ["roon", "doon"],
+	}
+	for pair in expected:
+		check_eq(RuleEngine.decide("bata", pair).answer, expected[pair][0], pair + " after vowel")
+		check_eq(RuleEngine.decide("bahay", pair).answer, expected[pair][0], pair + " after y")
+		check_eq(RuleEngine.decide("aklat", pair).answer, expected[pair][1], pair + " after consonant")
+		check_eq(RuleEngine.decide("pera", pair).answer, expected[pair][1], pair + " after -ra")
+	check_eq(RuleEngine.decide("bata", "xyz").answer, "", "unknown pair")
+
+
+func test_cleaning_of_input() -> void:
+	check_eq(RuleEngine.normalize("  Gutom, "), "gutom", "comma and spaces")
+	check_eq(RuleEngine.normalize("si Ána"), "ana", "last word and accent")
+	check_eq(RuleEngine.normalize("\"Talaga!\""), "talaga", "quotes and !")
+	check_eq(RuleEngine.normalize("PUNÔ"), "puno", "upper case and circumflex")
+	check_eq(RuleEngine.decide("...", "din_rin").context, "unknown", "punctuation only")
+	check_eq(RuleEngine.decide("", "din_rin").context, "unknown", "empty")
+	check_eq(RuleEngine.decide("123", "din_rin").answer, "", "digits only")
+
+
+# --- ItemBank (REQ-110) ---
+
+func test_item_bank_files() -> void:
+	for pair in ["din_rin", "daw_raw"]:
+		var loaded := ItemBank.load_file("res://data/items_%s.json" % pair)
+		check_eq(loaded.errors.size(), 0, pair + " errors: %s" % [loaded.errors])
+		check(loaded.items.size() >= 12, pair + " has items")
+		var per_context := {}
+		for item: Dictionary in loaded.items:
+			per_context[item.context] = per_context.get(item.context, 0) + 1
+		for context in ["vowel", "consonant", "wy"]:
+			check(per_context.get(context, 0) >= 4, "%s has %s items" % [pair, context])
+
+
+func test_item_bank_catches_errors() -> void:
+	var good := {"id": "x1", "sentence": "Gutom ___ si Ben.", "word_before": "Gutom",
+			"pair": "din_rin", "context": "consonant", "answer": "din"}
+	check(ItemBank.validate_item(good).is_empty(), "good item passes")
+	var bad := [
+		_with(good, "answer", "rin"),
+		_with(good, "context", "vowel"),
+		_with(good, "sentence", "Gutom din si Ben."),
+		_with(good, "sentence", "Gutom ___ si ___."),
+		_with(good, "word_before", "Busog"),
+		_with(good, "pair", "din_raw"),
+		_with(good, "options", ["rin", "daw"]),
+		_without(good, "answer"),
+	]
+	for item: Dictionary in bad:
+		check(not ItemBank.validate_item(item).is_empty(), "bad item caught: %s" % [item])
+	var checked := ItemBank.check_items([good, _with(_with(good, "id", "x2"), "answer", "rin"), good], {})
+	check_eq(checked.items.size(), 1, "only the good item kept, once")
+	check_eq(checked.errors.size(), 2, "wrong answer and duplicate id reported")
+	check_eq(ItemBank.fill(good, "din"), "Gutom din si Ben.", "fill")
+	check_eq(ItemBank.options_for(good), ["din", "rin"] as Array[String], "two options")
+
+
+func _with(item: Dictionary, key: String, value: Variant) -> Dictionary:
+	var copy := item.duplicate(true)
+	copy[key] = value
+	return copy
+
+
+func _without(item: Dictionary, key: String) -> Dictionary:
+	var copy := item.duplicate(true)
+	copy.erase(key)
+	return copy
+
+
+# --- HelpFader and Mastery (REQ-111, REQ-114) ---
+
+func test_help_fading() -> void:
+	var state := HelpFader.new_state()
+	for i in 3:
+		HelpFader.update(state, true)
+	check_eq(state.level, 1, "3 right: medium")
+	for i in 3:
+		HelpFader.update(state, true)
+	check_eq(state.level, 0, "6 right: none")
+	HelpFader.update(state, true)
+	check_eq(state.level, 0, "never below 0")
+	HelpFader.update(state, false)
+	check_eq(state.level, 2, "a miss: full again")
+	check(not HelpFader.counts_for_gate(2), "full help does not count")
+	check(HelpFader.counts_for_gate(1) and HelpFader.counts_for_gate(0), "medium and none count")
+
+
+func test_mastery_window() -> void:
+	var window := []
+	for i in 14:
+		Mastery.push(window, true)
+	check(not Mastery.passes(window), "14 is not a full window")
+	Mastery.push(window, false)
+	check(Mastery.passes(window), "14 of 15")
+	Mastery.push(window, false)
+	Mastery.push(window, false)
+	check_eq(window.size(), 15, "window stays at 15")
+	check(Mastery.passes(window), "12 of 15 passes")
+	Mastery.push(window, false)
+	check(not Mastery.passes(window), "11 of 15 fails")
+	check_eq(Mastery.needed(), 12, "needs 12")
+	var station := [1, 1, 1, 1, 1, 1, 1, 1, 0, 0]
+	check(Mastery.station_passes(station), "8 of 10")
+	check(not Mastery.station_passes([1, 1, 1, 1, 1, 1, 1, 1, 0]), "9 answers is not enough")
+
+
+# --- Trainer (REQ-111 to REQ-115) ---
+
+func test_full_help_not_counted() -> void:
+	var trainer := _trainer("pampang")
+	var shown := trainer.next_round()
+	check_eq(shown.help_level, 2, "new learner starts at full help")
+	var result := trainer.submit(shown.answer)
+	check(not result.counted_for_gate, "full help not counted")
+	check(result.first_attempt, "first attempt")
+	check_eq(trainer.station_progress().count, 0, "station window empty")
+	check_eq(result.rewards.bituin, 1, "still earns a bituin")
+
+
+func test_help_fades_per_context_and_station_cap() -> void:
+	var profile := Profile.create("ANA-04", 4, _areas())
+	_set_help(profile, 2)
+	var palengke := _trainer("palengke", profile)
+	check_eq(palengke.next_round().help_level, 1, "repair station caps help at 1")
+	var contest := _trainer("paligsahan", profile)
+	check_eq(contest.next_round().help_level, 0, "contest shows no help")
+
+
+func test_feedback_stages() -> void:
+	var trainer := _trainer("pampang")
+	var shown := trainer.next_round()
+	var wrong := _other(shown)
+	var r1 := trainer.submit(wrong)
+	check(not r1.correct, "miss")
+	check_eq(r1.feedback.stage, Trainer.FEEDBACK_EXPLAIN, "1st miss stage")
+	check(not r1.feedback.hint.is_empty() and r1.feedback.rule.is_empty(), "1st miss: hint only")
+	check(r1.feedback.hint.contains("'%s'" % shown.ending), "hint names the ending")
+	var r2 := trainer.submit(wrong)
+	check_eq(r2.feedback.stage, Trainer.FEEDBACK_EXAMPLE, "2nd miss stage")
+	check(r2.feedback.rule.contains("mas wasto ang '%s'" % shown.answer), "rule names the answer")
+	check(r2.feedback.example.begins_with("Halimbawa:"), "fishing gives a worked example")
+	check(not r2.feedback.move_button, "button stays on the 2nd miss")
+	var r3 := trainer.submit(wrong)
+	check_eq(r3.feedback.stage, Trainer.FEEDBACK_SHOW, "3rd miss stage")
+	check(r3.feedback.move_button, "fitting button moves on the 3rd miss")
+	check(not r3.first_attempt and not r3.counted_for_gate, "retries never count")
+	var r4 := trainer.submit(shown.answer)
+	check(r4.correct and r4.rewards.bituin == 0, "a retry gives no bituin")
+	for r in [r1, r2, r3, r4]:
+		check(not str(r.feedback).to_lower().contains("mali"), "never says mali")
+
+
+func test_running_has_no_example_or_moving_button() -> void:
+	var areas := _areas()
+	var profile := Profile.create("ANA-04", 4, areas)
+	var trainer := _trainer("takbo", profile, 1)
+	var shown := trainer.next_round()
+	trainer.submit(_other(shown))
+	var r2 := trainer.submit(_other(shown))
+	check(not r2.feedback.rule.is_empty(), "running gives the rule in words")
+	check(r2.feedback.example.is_empty(), "running has no worked example")
+	check(not trainer.submit(_other(shown)).feedback.move_button, "running moves no button")
+
+
+func test_spaced_review() -> void:
+	var trainer := _trainer("pampang")
+	var first := trainer.next_round()
+	trainer.submit(_other(first))
+	trainer.submit(first.answer)
+	var order: Array = []
+	for i in 4:
+		var shown := trainer.next_round()
+		order.append(shown.item_id)
+		trainer.submit(shown.answer)
+	check(not first.item_id in order.slice(0, 3), "not back before 3 others")
+	check_eq(order[3], first.item_id, "back after 3 others")
+	order.clear()
+	for i in 9:
+		var shown := trainer.next_round()
+		order.append(shown.item_id)
+		trainer.submit(shown.answer)
+	check(not first.item_id in order.slice(0, 8), "second gap is 8")
+	check_eq(order[8], first.item_id, "back once more after 8")
+	check(trainer.profile.review.is_empty(), "done after the second review")
+
+
+func test_review_never_twice_in_a_row() -> void:
+	var trainer := _trainer("pampang")
+	var missed: Array = []
+	for i in 3:  # three misses, all due at the same time
+		var shown := trainer.next_round()
+		missed.append(shown.item_id)
+		trainer.submit(_other(shown))
+		trainer.submit(shown.answer)
+	var last_spaced := false
+	for i in 12:
+		var shown := trainer.next_round()
+		check(not (last_spaced and shown.spaced), "two review items in a row at round %d" % i)
+		last_spaced = shown.spaced
+		trainer.submit(shown.answer)
+
+
+func test_no_repeat_within_eight() -> void:
+	var trainer := _trainer("pampang")
+	var seen: Array = []
+	for i in 16:
+		var shown := trainer.next_round()
+		check(not shown.item_id in seen.slice(maxi(0, seen.size() - 8)), "repeat within 8 at round %d" % i)
+		seen.append(shown.item_id)
+		trainer.submit(shown.answer)
+
+
+func test_station_passes_at_8_of_10() -> void:
+	var profile := Profile.create("ANA-04", 4, _areas())
+	_set_help(profile, 1)
+	var trainer := _trainer("pampang", profile)
+	var result := _play(trainer, 7)
+	check(not result.station_passed, "7 answers do not pass")
+	for i in 2:
+		var shown := trainer.next_round()
+		result = trainer.submit(_other(shown))
+		trainer.submit(shown.answer)
+	_set_help(profile, 1)  # the misses brought full help back; keep the last answer counted
+	result = _play(trainer, 1)
+	check_eq(trainer.station_progress().correct, 8, "8 of 10 correct")
+	check(result.station_passed, "8 of 10 passes")
+	check(profile.areas.din_rin.stations.pampang.passed, "saved as passed")
+
+
+func test_gate_and_unlock() -> void:
+	var profile := Profile.create("ANA-04", 4, _areas())
+	_set_help(profile, 0)
+	var trainer := _trainer("paligsahan", profile)
+	check(not profile.areas.daw_raw.unlocked, "Isla Loro starts locked")
+	var result := {}
+	var rounds := 0
+	while not trainer.area_passed() and rounds < 200:
+		result = _play(trainer, 1)
+		rounds += 1
+	check(trainer.area_passed(), "gate passes")
+	check(result.area_mastered, "medal given")
+	check_eq(result.unlocked_area, "daw_raw", "next island unlocked")
+	check(profile.areas.daw_raw.unlocked and profile.areas.din_rin.mastered, "saved")
+	for context in ["vowel", "consonant", "wy"]:
+		check(result.gate_status[context].passed, context + " lamp lit")
+	check(rounds >= 45, "needs 15 counted per context (took %d)" % rounds)
+
+
+func test_gate_needs_every_context() -> void:
+	var profile := Profile.create("ANA-04", 4, _areas())
+	for i in 15:
+		Mastery.push(Profile.context_window(profile, "din_rin", "vowel"), true)
+		Mastery.push(Profile.context_window(profile, "din_rin", "consonant"), true)
+		Mastery.push(Profile.context_window(profile, "din_rin", "wy"), i >= 4)  # 11 of 15
+	var trainer := _trainer("paligsahan", profile)
+	check(not trainer.area_passed(), "11 of 15 in w/y blocks the island")
+	check(trainer.gate_status().vowel.passed and not trainer.gate_status().wy.passed, "lamps")
+
+
+func test_contest_miss_gives_medium_help_for_two() -> void:
+	var profile := Profile.create("ANA-04", 4, _areas())
+	_set_help(profile, 0)
+	var trainer := _trainer("paligsahan", profile)
+	var shown := trainer.next_round()
+	var context: String = shown.context
+	trainer.submit(_other(shown))
+	trainer.submit(shown.answer)
+	profile.help[context] = {"level": 0, "streak": 0}  # look only at the contest rule
+	var levels: Array = []
+	for i in 30:
+		var next := trainer.next_round()
+		if next.context == context:
+			levels.append(next.help_level)
+		trainer.submit(next.answer)
+	check_eq(levels.slice(0, 3), [1, 1, 0], "medium help for the next two of that context")
+
+
+func test_coins_bituin_and_daily_stamp() -> void:
+	var profile := Profile.create("ANA-04", 4, _areas())
+	var trainer := _trainer("pampang", profile)
+	var result := _play(trainer, 11)
+	check_eq(profile.coins, 11, "coins")
+	check_eq(profile.bituin, 11, "bituin")
+	check(not result.rewards.stamp, "no stamp at 11")
+	result = _play(trainer, 1)
+	check(result.rewards.stamp, "stamp at 12")
+	check_eq(profile.stamps, ["2026-12-05"], "stamp saved")
+	_play(trainer, 3)
+	check_eq(profile.stamps.size(), 1, "one stamp a day")
+	_play(trainer, 2, false)
+	check_eq(profile.bituin, 15, "retried answers give nothing")
+	trainer.today = "2026-12-06"
+	_play(trainer, 1)
+	check_eq(profile.today, {"date": "2026-12-06", "stars": 1}, "new day starts at 0")
+	var journal_total := 0
+	for id in profile.caught:
+		journal_total += profile.caught[id]
+	check_eq(journal_total, 16, "catch journal has every first-try sentence")
+
+
+func test_repair_station_shown_form() -> void:
+	var trainer := _trainer("palengke")
+	var standard := 0
+	for i in 20:
+		var shown := trainer.next_round()
+		check(shown.shown_form in shown.options, "shown form is a pair word")
+		if shown.shown_form == shown.answer:
+			standard += 1
+		trainer.submit(shown.answer)
+	check(standard > 3 and standard < 17, "both forms are shown (%d standard)" % standard)
+
+
+func test_review_of_earlier_islands() -> void:
+	var areas := _areas()
+	var profile := Profile.create("ANA-04", 4, areas)
+	_set_help(profile, 0)
+	var trainer := _trainer("takbo", profile, 1)
+	var review := 0
+	for i in 100:
+		var shown := trainer.next_round()
+		if shown.is_review:
+			review += 1
+			check_eq(shown.pair, "din_rin", "review is from Isla Bukal")
+		trainer.submit(shown.answer)
+	check(review >= 15 and review <= 45, "about 30%% review (%d of 100)" % review)
+	var counted := 0
+	for context in ["vowel", "consonant", "wy"]:
+		counted += Profile.context_window(profile, "daw_raw", context).size()
+	check(counted <= 45, "review sentences do not fill Isla Loro's gate")
+
+
+# --- Profile and Store (REQ-101, REQ-115, REQ-501, REQ-508) ---
+
+func test_profile_code() -> void:
+	check_eq(Profile.clean_code(" ana-04 "), "ANA-04", "upper case")
+	check_eq(Profile.clean_code("a.n a!"), "ANA", "other characters removed")
+	check_eq(Profile.clean_code("ABCDEFGHIJKL"), "ABCDEFGHIJ", "cut to 10")
+	check(not Profile.is_valid_code("A"), "1 character is too short")
+	check(Profile.is_valid_code("AB"), "2 characters")
+	var tester := Profile.create("TEST-1", 4, _areas())
+	check(tester.boat and tester.areas.daw_raw.unlocked, "tester opens everything")
+
+
+func test_old_save_files() -> void:
+	var old := {"code": "OLD-1", "grade": 4, "bituin": 9, "areas": {"din_rin": {"unlocked": true}}}
+	Profile.ensure_areas(old, _areas())
+	check_eq(old.bituin, 9, "progress kept")
+	check(old.areas.has("daw_raw") and not old.areas.daw_raw.unlocked, "new island added, locked")
+	check(old.areas.din_rin.stations.has("paligsahan"), "stations added")
+	check_eq(old.coins, 0, "missing counters added")
+
+
+func test_store_save_load_and_log() -> void:
+	DirAccess.remove_absolute(TEST_PROFILES)
+	for file_name in ["attempts.csv", "sessions.csv"]:
+		DirAccess.remove_absolute(TEST_LOGS.path_join(file_name))
+	var log: Node = load("res://scripts/autoload/attempt_log.gd").new()
+	log.logs_dir = TEST_LOGS
+	var store: Node = load("res://scripts/autoload/store.gd").new()
+	store.profiles_path = TEST_PROFILES
+	store.attempt_log = log
+	store.load_areas()
+	store.load_profiles()
+	check_eq(store.bituin(), 0, "0 bituin before sign-in")
+	check(not store.sign_in("a", 4).ok, "short code refused")
+	check(store.sign_in("ana-04", 4).ok, "sign in")
+	check(store.is_station_open("din_rin", "pampang"), "first station open")
+	check(not store.is_station_open("din_rin", "palengke"), "second station locked")
+	check(store.make_trainer("daw_raw", "takbo") == null, "locked island gives no trainer")
+	var trainer: Trainer = store.make_trainer("din_rin", "pampang")
+	trainer.today = "2026-12-05"
+	for i in 5:
+		var shown := trainer.next_round()
+		store.answer(trainer, shown.answer, 1500)
+	var shown := trainer.next_round()
+	store.answer(trainer, _other(shown), 900)
+	store.answer(trainer, shown.answer, 700)
+	check_eq(store.bituin(), 5, "5 bituin")
+
+	var reloaded: Node = load("res://scripts/autoload/store.gd").new()
+	reloaded.profiles_path = TEST_PROFILES
+	reloaded.load_areas()
+	reloaded.load_profiles()
+	check_eq(reloaded.saved_codes(), ["ANA-04"] as Array[String], "saved code listed")
+	check_eq(reloaded.last_code, "ANA-04", "last code")
+	var profile: Dictionary = reloaded.profiles["ANA-04"]
+	check_eq(profile.bituin, 5, "bituin saved after every answer")
+	check(profile.bituin is int, "numbers come back as int")
+	check_eq(profile.coins, 5, "coins saved")
+	check_eq(profile.review.size(), 1, "review queue saved")
+	check(not FileAccess.file_exists(TEST_PROFILES + ".tmp"), "no temp file left")
+
+	var attempts: Array[Dictionary] = log.read_csv("attempts.csv")
+	check_eq(attempts.size(), 7, "one row per answer")
+	check_eq(attempts[0].size(), 22, "22 columns")
+	check_eq(attempts[5].feedback_shown, "explain", "feedback logged")
+	check_eq(attempts[6].first_attempt, "false", "retry logged")
+	check_eq(attempts[0].time_ms, "1500", "time logged")
+	var sessions: Array[Dictionary] = log.read_csv("sessions.csv")
+	check_eq(sessions.size(), 1, "one session row")
+	check_eq(sessions[0].session_number, "1", "first session")
+	for node in [log, store, reloaded]:
+		node.free()
+
+
+# --- Boat (REQ-201) ---
+
+func test_coins_and_boat() -> void:
+	var profile := Profile.create("ANA-04", 4, _areas())
+	profile.coins = 49
+	check_eq(Boat.coins_missing(profile), 1, "1 coin missing")
+	check(not Boat.can_upgrade(profile), "not enough coins")
+	profile.coins = 60
+	check(not Boat.can_upgrade(profile), "medal needed")
+	check(not Boat.can_reach(profile, 1), "raft cannot reach Isla Loro")
+	profile.areas.din_rin.mastered = true
+	check(Boat.upgrade(profile), "boat built")
+	check_eq(profile.coins, 10, "50 coins taken")
+	check(Boat.has_boat(profile) and Boat.can_reach(profile, 1), "boat reaches Isla Loro")
+	check(not Boat.upgrade(profile), "only one boat")
+	check_eq(profile.coins, 10, "no second charge")

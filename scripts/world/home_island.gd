@@ -68,6 +68,21 @@ func _on_answered(talk_id: String, chose_first: bool) -> void:
 		talk_chosen.emit(talk_id)
 
 
+## Changes what a talk spot says (main.gd uses it for Mang Ambo's boat offer).
+func set_talk(talk_id: String, line: String, first_answer: String) -> void:
+	for spot: TalkSpot in get_tree().get_nodes_in_group("talk_spot"):
+		if spot.talk_id == talk_id and is_ancestor_of(spot):
+			spot.line = line
+			spot.first_answer = first_answer
+			if spot == _open_spot:
+				_hud.talk_panel.open(spot)
+
+
+## Recolours the child's shirt (Isla Ko).
+func set_shirt(color: Color) -> void:
+	_player.get_node("Body").shirt_color = color
+
+
 ## The island model has no collision of its own; the child's ground check needs it.
 func _add_ground_collision(root: Node) -> void:
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
