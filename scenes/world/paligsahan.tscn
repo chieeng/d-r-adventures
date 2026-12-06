@@ -1,0 +1,277 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/world/pampang.tscn" id="1_pampang"]
+[ext_resource type="Script" path="res://scripts/screens/contest_screen.gd" id="2_script"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/person.tscn" id="3_person"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/blob_shadow.tscn" id="4_shadow"]
+[ext_resource type="PackedScene" path="res://assets/models/hat_salakot.glb" id="5_hat"]
+
+[sub_resource type="StandardMaterial3D" id="Material_pole"]
+albedo_color = Color(0.55, 0.38, 0.2, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Material_string"]
+albedo_color = Color(0.95, 0.93, 0.86, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Material_bamboo"]
+albedo_color = Color(0.8, 0.63, 0.36, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Material_cloth"]
+albedo_color = Color(0.86, 0.3, 0.26, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Material_flag_red"]
+albedo_color = Color(0.86, 0.3, 0.26, 1)
+roughness = 1.0
+cull_mode = 2
+
+[sub_resource type="StandardMaterial3D" id="Material_flag_yellow"]
+albedo_color = Color(0.98, 0.8, 0.25, 1)
+roughness = 1.0
+cull_mode = 2
+
+[sub_resource type="StandardMaterial3D" id="Material_flag_blue"]
+albedo_color = Color(0.25, 0.5, 0.85, 1)
+roughness = 1.0
+cull_mode = 2
+
+[sub_resource type="StandardMaterial3D" id="Material_flag_green"]
+albedo_color = Color(0.3, 0.68, 0.4, 1)
+roughness = 1.0
+cull_mode = 2
+
+[sub_resource type="StandardMaterial3D" id="Material_flag_white"]
+albedo_color = Color(0.97, 0.95, 0.9, 1)
+roughness = 1.0
+cull_mode = 2
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_pole"]
+top_radius = 0.08
+bottom_radius = 0.1
+height = 4.2
+radial_segments = 8
+
+[sub_resource type="BoxMesh" id="BoxMesh_string"]
+size = Vector3(1.0, 0.03, 0.03)
+
+[sub_resource type="PrismMesh" id="PrismMesh_flag"]
+left_to_right = 0.5
+size = Vector3(0.42, 0.5, 0.02)
+
+[sub_resource type="BoxMesh" id="BoxMesh_sash"]
+size = Vector3(0.12, 0.75, 0.04)
+
+[sub_resource type="BoxMesh" id="BoxMesh_table_top"]
+size = Vector3(1.6, 0.12, 0.9)
+
+[sub_resource type="BoxMesh" id="BoxMesh_table_leg"]
+size = Vector3(0.12, 0.85, 0.12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_cloth"]
+size = Vector3(1.64, 0.5, 0.02)
+
+[node name="Paligsahan" instance=ExtResource("1_pampang")]
+script = ExtResource("2_script")
+
+[node name="MangTibo" parent="."]
+visible = false
+
+[node name="Banderitas" type="Node3D" parent="."]
+
+[node name="Pole1" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1, 0, 0, 0, 0.88, 0, 0, 0, 1, -6.8, 3.10, 9.6)
+mesh = SubResource("CylinderMesh_pole")
+material_override = SubResource("Material_pole")
+
+[node name="Pole2" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1, 0, 0, 0, 0.88, 0, 0, 0, 1, 7.2, 3.10, 9.6)
+mesh = SubResource("CylinderMesh_pole")
+material_override = SubResource("Material_pole")
+
+[node name="String1" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1.0000, -0.2122, 0, 0.2076, 0.9782, 0, 0, 0, 1, -6.300, 4.744, 9.6)
+mesh = SubResource("BoxMesh_string")
+material_override = SubResource("Material_string")
+
+[node name="String2" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1.0000, -0.1796, 0, 0.1768, 0.9843, 0, 0, 0, 1, -5.300, 4.548, 9.6)
+mesh = SubResource("BoxMesh_string")
+material_override = SubResource("Material_string")
+
+[node name="String3" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1.0000, -0.1469, 0, 0.1454, 0.9894, 0, 0, 0, 1, -4.300, 4.385, 9.6)
+mesh = SubResource("BoxMesh_string")
+material_override = SubResource("Material_string")
+
+[node name="String4" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1.0000, -0.1143, 0, 0.1135, 0.9935, 0, 0, 0, 1, -3.300, 4.254, 9.6)
+mesh = SubResource("BoxMesh_string")
+material_override = SubResource("Material_string")
+
+[node name="String5" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1.0000, -0.0816, 0, 0.0814, 0.9967, 0, 0, 0, 1, -2.300, 4.156, 9.6)
+mesh = SubResource("BoxMesh_string")
+material_override = SubResource("Material_string")
+
+[node name="String6" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1.0000, -0.0490, 0, 0.0489, 0.9988, 0, 0, 0, 1, -1.300, 4.091, 9.6)
+mesh = SubResource("BoxMesh_string")
+material_override = SubResource("Material_string")
+
+[node name="String7" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1.0000, -0.0163, 0, 0.0163, 0.9999, 0, 0, 0, 1, -0.300, 4.058, 9.6)
+mesh = SubResource("BoxMesh_string")
+material_override = SubResource("Material_string")
+
+[node name="String8" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1.0000, 0.0163, 0, -0.0163, 0.9999, 0, 0, 0, 1, 0.700, 4.058, 9.6)
+mesh = SubResource("BoxMesh_string")
+material_override = SubResource("Material_string")
+
+[node name="String9" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1.0000, 0.0490, 0, -0.0489, 0.9988, 0, 0, 0, 1, 1.700, 4.091, 9.6)
+mesh = SubResource("BoxMesh_string")
+material_override = SubResource("Material_string")
+
+[node name="String10" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1.0000, 0.0816, 0, -0.0814, 0.9967, 0, 0, 0, 1, 2.700, 4.156, 9.6)
+mesh = SubResource("BoxMesh_string")
+material_override = SubResource("Material_string")
+
+[node name="String11" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1.0000, 0.1143, 0, -0.1135, 0.9935, 0, 0, 0, 1, 3.700, 4.254, 9.6)
+mesh = SubResource("BoxMesh_string")
+material_override = SubResource("Material_string")
+
+[node name="String12" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1.0000, 0.1469, 0, -0.1454, 0.9894, 0, 0, 0, 1, 4.700, 4.385, 9.6)
+mesh = SubResource("BoxMesh_string")
+material_override = SubResource("Material_string")
+
+[node name="String13" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1.0000, 0.1796, 0, -0.1768, 0.9843, 0, 0, 0, 1, 5.700, 4.548, 9.6)
+mesh = SubResource("BoxMesh_string")
+material_override = SubResource("Material_string")
+
+[node name="String14" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(1.0000, 0.2122, 0, -0.2076, 0.9782, 0, 0, 0, 1, 6.700, 4.744, 9.6)
+mesh = SubResource("BoxMesh_string")
+material_override = SubResource("Material_string")
+
+[node name="Flag1" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, -5.800, 4.368, 9.6)
+mesh = SubResource("PrismMesh_flag")
+material_override = SubResource("Material_flag_red")
+
+[node name="Flag2" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, -4.800, 4.188, 9.6)
+mesh = SubResource("PrismMesh_flag")
+material_override = SubResource("Material_flag_yellow")
+
+[node name="Flag3" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, -3.800, 4.041, 9.6)
+mesh = SubResource("PrismMesh_flag")
+material_override = SubResource("Material_flag_blue")
+
+[node name="Flag4" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, -2.800, 3.927, 9.6)
+mesh = SubResource("PrismMesh_flag")
+material_override = SubResource("Material_flag_green")
+
+[node name="Flag5" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, -1.800, 3.845, 9.6)
+mesh = SubResource("PrismMesh_flag")
+material_override = SubResource("Material_flag_white")
+
+[node name="Flag6" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, -0.800, 3.796, 9.6)
+mesh = SubResource("PrismMesh_flag")
+material_override = SubResource("Material_flag_red")
+
+[node name="Flag7" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, 0.200, 3.780, 9.6)
+mesh = SubResource("PrismMesh_flag")
+material_override = SubResource("Material_flag_yellow")
+
+[node name="Flag8" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, 1.200, 3.796, 9.6)
+mesh = SubResource("PrismMesh_flag")
+material_override = SubResource("Material_flag_blue")
+
+[node name="Flag9" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, 2.200, 3.845, 9.6)
+mesh = SubResource("PrismMesh_flag")
+material_override = SubResource("Material_flag_green")
+
+[node name="Flag10" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, 3.200, 3.927, 9.6)
+mesh = SubResource("PrismMesh_flag")
+material_override = SubResource("Material_flag_white")
+
+[node name="Flag11" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, 4.200, 4.041, 9.6)
+mesh = SubResource("PrismMesh_flag")
+material_override = SubResource("Material_flag_red")
+
+[node name="Flag12" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, 5.200, 4.188, 9.6)
+mesh = SubResource("PrismMesh_flag")
+material_override = SubResource("Material_flag_yellow")
+
+[node name="Flag13" type="MeshInstance3D" parent="Banderitas"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, 6.200, 4.368, 9.6)
+mesh = SubResource("PrismMesh_flag")
+material_override = SubResource("Material_flag_blue")
+
+[node name="MedalTable" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.4, 1.25, 14.2)
+
+[node name="Top" type="MeshInstance3D" parent="MedalTable"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+mesh = SubResource("BoxMesh_table_top")
+material_override = SubResource("Material_bamboo")
+
+[node name="Cloth" type="MeshInstance3D" parent="MedalTable"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.62, 0.46)
+mesh = SubResource("BoxMesh_cloth")
+material_override = SubResource("Material_cloth")
+
+[node name="Leg1" type="MeshInstance3D" parent="MedalTable"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 0.42, -0.36)
+mesh = SubResource("BoxMesh_table_leg")
+material_override = SubResource("Material_pole")
+
+[node name="Leg2" type="MeshInstance3D" parent="MedalTable"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 0.42, -0.36)
+mesh = SubResource("BoxMesh_table_leg")
+material_override = SubResource("Material_pole")
+
+[node name="Leg3" type="MeshInstance3D" parent="MedalTable"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 0.42, 0.36)
+mesh = SubResource("BoxMesh_table_leg")
+material_override = SubResource("Material_pole")
+
+[node name="Leg4" type="MeshInstance3D" parent="MedalTable"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 0.42, 0.36)
+mesh = SubResource("BoxMesh_table_leg")
+material_override = SubResource("Material_pole")
+
+[node name="MedalSpot" type="Marker3D" parent="MedalTable"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 0.1)
+
+[node name="BlobShadow" parent="MedalTable" instance=ExtResource("4_shadow")]
+transform = Transform3D(2.0, 0, 0, 0, 1, 0, 0, 0, 1.3, 0, 0.03, 0)
+
+[node name="Kapitan" parent="." instance=ExtResource("3_person")]
+transform = Transform3D(1.05, 0, 0, 0, 1.05, 0, 0, 0, 1.05, 3.6, 1.25, 13.4)
+shirt_color = Color(0.96, 0.93, 0.8, 1)
+
+[node name="Hat" parent="Kapitan" instance=ExtResource("5_hat")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.63, 0)
+
+[node name="Sash" type="MeshInstance3D" parent="Kapitan"]
+transform = Transform3D(0.766, -0.643, 0, 0.643, 0.766, 0, 0, 0, 1, 0, 1.0, 0.2)
+mesh = SubResource("BoxMesh_sash")
+material_override = SubResource("Material_cloth")
