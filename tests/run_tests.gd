@@ -746,6 +746,146 @@ func test_move_buttons_have_icon_and_word() -> void:
 	check(MoveButton.COLOURS[RuleEngine.FORM_R] != MoveButton.COLOURS[RuleEngine.FORM_D], "each move keeps its own colour")
 
 
+# --- Palengke: Aling Nena's market stall, proofreading (REQ-107) ---
+
+## One Palengke fish as the learner plays it: SARIWA when the form on the fish is the
+## standard one, else IBALIK and then the right move. `keep_wrong` presses SARIWA on a
+## wrong fish first. Returns the result of the answer that landed the fish.
+func _market_fish(trainer: Trainer, keep_wrong := false) -> Dictionary:
+	var shown := trainer.next_round()
+	if MarketLook.keep_is_right(shown):
+		return trainer.submit(shown.shown_form)  # SARIWA
+	if keep_wrong:
+		trainer.submit(shown.shown_form)  # SARIWA on a fish that is not fresh
+	return trainer.submit(shown.answer)  # IBALIK, then ROLYO or DAGIT
+
+
+func test_palengke_routes_repair_only() -> void:
+	var areas := _areas()
+	var bukal: Dictionary = areas[0]
+	check(MarketLook.handles(bukal, "palengke"), "Palengke opens Aling Nena's stall")
+	check(not MarketLook.handles(bukal, "pampang"), "Pampang is not the market")
+	check(not MarketLook.handles(bukal, "paligsahan"), "the contest is not the market")
+	check(not MarketLook.handles(areas[1], "takbo"), "running is not the market")
+	check(not MarketLook.handles(bukal, "nowhere"), "unknown station")
+	for station: Dictionary in bukal.stations:
+		check(not (MarketLook.handles(bukal, station.id) and FishLook.handles(bukal, station.id)),
+			"%s opens one scene only" % station.id)
+
+
+func test_palengke_sentence_on_the_fish() -> void:
+	var shown := {"sentence": "Malakas ___ ang ulan.", "word_before": "Malakas", "ending": "s", "shown_form": "rin"}
+	var form := "[color=%s][u]rin[/u][/color]" % MarketLook.SHOWN_COLOUR
+	check_eq(MarketLook.sentence_bbcode(shown, true),
+		"Malaka[color=%s]s[/color] %s ang ulan." % [FishLook.GLOW, form], "ending glows, shown form marked")
+	check_eq(MarketLook.sentence_bbcode(shown, false), "Malakas %s ang ulan." % form, "no glow at help 0")
+	var inside := {"sentence": "Si Ana ___ ang kumanta.", "word_before": "Ana", "ending": "a", "shown_form": "din"}
+	check(MarketLook.sentence_bbcode(inside, true).begins_with("Si An[color="), "word before mid-sentence glows")
+	var odd := {"sentence": "Ako ___ ay aalis.", "word_before": "Ikaw", "ending": "w", "shown_form": "rin"}
+	check(MarketLook.sentence_bbcode(odd, true).begins_with("Ako [color=%s]" % MarketLook.SHOWN_COLOUR),
+		"no glow when the word before is not before the blank")
+
+
+func test_palengke_keep_and_throw_back() -> void:
+	var trainer := _trainer("palengke")
+	var kept := 0
+	var thrown := 0
+	for i in 30:
+		var shown := trainer.next_round()
+		check(int(shown.help_level) <= 1, "help is capped at 1")
+		var form := RuleEngine.FORM_R if shown.answer == RuleEngine.word_for(shown.pair, RuleEngine.FORM_R) else RuleEngine.FORM_D
+		check_eq(FishLook.fish_model(shown.help_level, form, shown.context), FishLook.FISH_PLAIN, "always the plain fish")
+		var result := trainer.submit(shown.shown_form)  # SARIWA
+		check_eq(result.chosen, shown.shown_form, "SARIWA answers with the shown form")
+		check_eq(result.shown_form, shown.shown_form, "the shown form is logged")
+		check_eq(result.task, StationTypes.REPAIR, "logged as the repair task")
+		check_eq(result.correct, MarketLook.keep_is_right(shown), "SARIWA is right only on a fresh fish")
+		if result.correct:
+			kept += 1
+			check(result.counted_for_gate, "a first-try SARIWA at help <= 1 counts")
+			continue
+		thrown += 1
+		check(not result.feedback.hint.is_empty(), "a wrong SARIWA gives the hint")
+		var landed := trainer.submit(shown.answer)  # IBALIK, then the move
+		check(landed.correct and not landed.first_attempt, "IBALIK then the right move lands it")
+		check(not landed.counted_for_gate, "the retry does not count")
+		check(int(landed.help_level) <= 1, "the retry help stays at 1 or less")
+	check(kept > 3 and thrown > 3, "both fresh and not-fresh fish came (%d, %d)" % [kept, thrown])
+
+
+func test_palengke_throw_back_then_move_counts() -> void:
+	var trainer := _trainer("palengke")
+	for i in 20:
+		var shown := trainer.next_round()
+		# IBALIK on any fish, then the move: the move is the first answer and counts.
+		var result := trainer.submit(shown.answer)
+		check(result.correct and result.first_attempt and result.counted_for_gate, "IBALIK then the right move counts")
+		check_eq(result.shown_form, shown.shown_form, "the shown form is logged after IBALIK too")
+		var other := trainer.next_round()
+		var wrong: String = RuleEngine.decide(other.word_before, other.pair).other
+		var missed := trainer.submit(wrong)
+		check(not missed.correct and not missed.feedback.hint.is_empty(), "a wrong move after IBALIK gives the hint")
+		trainer.submit(other.answer)
+
+
+func test_palengke_passes_at_8_of_10() -> void:
+	var profile := Profile.create("ANA-04", 4, _areas())
+	var trainer := _trainer("palengke", profile)
+	var result := {}
+	for i in 7:
+		result = _market_fish(trainer)
+	check(not result.station_passed, "7 fish do not pass")
+	var misses := 0
+	while misses < 2:
+		var shown := trainer.next_round()
+		var wrong: String = shown.shown_form if not MarketLook.keep_is_right(shown) else RuleEngine.decide(shown.word_before, shown.pair).other
+		result = trainer.submit(wrong)
+		trainer.submit(shown.answer)
+		misses += 1
+	check(not result.station_passed, "misses do not pass")
+	result = _market_fish(trainer)
+	check_eq(trainer.station_progress().count, 10, "10 counted first attempts")
+	check_eq(trainer.station_progress().correct, 8, "8 of 10 correct")
+	check(result.station_passed, "8 of 10 passes Palengke")
+	check(profile.areas.din_rin.stations.palengke.passed, "saved as passed")
+	# Three SARIWA presses on fish that are not fresh: 7 of 10, not passed.
+	var again := _trainer("palengke", Profile.create("BEN-04", 4, _areas()))
+	var wrong_keeps := 0
+	while again.station_progress().count < 10:
+		var shown := again.next_round()
+		if wrong_keeps < 3 and not MarketLook.keep_is_right(shown):
+			again.submit(shown.shown_form)
+			wrong_keeps += 1
+		again.submit(shown.answer)
+	check_eq(again.station_progress().correct, 7, "a not-fresh SARIWA counts as a miss")
+	check(not again.station_progress().passed, "7 of 10 does not pass")
+
+
+func test_palengke_buttons_have_icon_and_word() -> void:
+	# REQ-510: a large button per move with an icon and its word.
+	for which in [MarketLook.KEEP, MarketLook.THROW]:
+		var b := MarketLook.button(which)
+		var word := Texts.PRACTICE_KEEP if which == MarketLook.KEEP else Texts.PRACTICE_THROW
+		check_eq(b.text, word, "%s button shows its word" % which)
+		check(b.icon != null, "%s button has its icon" % which)
+		check(b.custom_minimum_size.x >= 200 and b.custom_minimum_size.y >= 120, "%s button is a large tap target" % which)
+		b.free()
+	var colours := [MarketLook.COLOURS.keep, MarketLook.COLOURS.throw, MoveButton.COLOURS.r, MoveButton.COLOURS.d]
+	for i in colours.size():
+		for j in range(i + 1, colours.size()):
+			check(colours[i] != colours[j], "SARIWA, IBALIK, ROLYO and DAGIT each keep their own colour")
+	for line in [Texts.MARKET_ASK, Texts.MARKET_FRESH, Texts.MARKET_THROWN, Texts.PRACTICE_NOT_FRESH]:
+		check(not line.is_empty() and not line.to_lower().contains("mali"), "market line never says mali")
+
+
+func test_hud_today_stops_at_the_daily_goal() -> void:
+	check_eq(HudStats.today_shown(0), 0, "no bituin yet today")
+	check_eq(HudStats.today_shown(7), 7, "below the goal shows the count")
+	check_eq(HudStats.today_shown(Trainer.DAILY_GOAL), Trainer.DAILY_GOAL, "the goal shows 12/12")
+	check_eq(HudStats.today_shown(19), Trainer.DAILY_GOAL, "past the goal still shows 12/12, not 19/12")
+	check(Texts.TODAY.ends_with("/%d" % Trainer.DAILY_GOAL), "the HUD text and the daily goal agree")
+
+
 # --- the sea (REQ-104) ---
 
 func test_sea_buoys_hold_every_side() -> void:

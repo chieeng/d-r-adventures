@@ -47,9 +47,15 @@ func refresh() -> void:
 	visible = true
 	var today: Dictionary = store.current.today
 	var stars := int(today.stars) if today.date == Time.get_date_string_from_system() else 0
-	_line.text = "%s   %s   %s" % [Texts.COINS % store.coins(), Texts.BITUIN % store.bituin(), Texts.TODAY % stars]
+	_line.text = "%s   %s   %s" % [Texts.COINS % store.coins(), Texts.BITUIN % store.bituin(), Texts.TODAY % today_shown(stars)]
 	_lamps = store.gate_status(area_id if not area_id.is_empty() else store.target_area())
 	queue_redraw()
+
+
+## Today's bituin as the HUD shows it: it stops at the daily goal (12/12), because the
+## stamp is earned at 12. The profile keeps the real count (it can go past 12).
+static func today_shown(stars: int) -> int:
+	return clampi(stars, 0, Trainer.DAILY_GOAL)
 
 
 func _draw() -> void:
