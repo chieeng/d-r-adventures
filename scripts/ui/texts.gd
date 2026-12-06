@@ -60,6 +60,11 @@ const START_NEW := "Bagong manlalaro"  # [New player]
 const START_CODE := "Code mo"  # [Your code]
 const START_GRADE := "Baitang"  # [Grade]
 const START_GO := "Simulan"  # [Start]
+## Research export (REQ-502); wording from SRS UC-502.
+const EXPORT_BUTTON := "I-export ang tala"  # [Export the records]
+const EXPORT_DONE := "Nai-save ang tala (%d na sagot)."  # [Records saved (%d answers).]
+const EXPORT_FAIL := "Hindi nai-save ang tala. Subukan ulit."  # [Records not saved. Try again.]
+const EXPORT_WHERE := "Nasa: %s"  # [In: %s]
 const HINT_WALK_FIRST := "Gamitin ang joystick para maglakad."  # [Use the joystick to walk.]
 
 const AMBO_OFFER := "May %d barya ka na at ang medalya ng Isla Bukal! Gagawin ko na ba ang bangka mo?"

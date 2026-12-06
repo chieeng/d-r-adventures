@@ -29,6 +29,7 @@ func _run() -> void:
 	await _frames(2)
 	var start: Node = _main.screen()
 	check(_is(start, "start_screen"), "opens on the start screen")
+	_check_export_button(start, store)
 	start._sign_in("SMOKE-1", 4)
 	await _frames(2)
 	check(_main.screen().has_signal("talk_chosen"), "home island after sign-in")
@@ -152,3 +153,25 @@ func _sail_north(sea: Node) -> void:
 func _frames(count: int) -> void:
 	for i in count:
 		await process_frame
+
+
+## Export button (REQ-502): one tap makes one ZIP, and while the save dialog is open
+## the button is disabled, so repeated taps make no extra ZIPs. Headless has no system
+## dialog, so the button comes back at once; an open dialog is simulated.
+func _check_export_button(start: Node, store: Node) -> void:
+	var exports := "user://smoke_exports"
+	store.attempt_log.exports_dir = exports
+	DirAccess.make_dir_recursive_absolute(exports)
+	for file_name in DirAccess.get_files_at(exports):
+		DirAccess.remove_absolute(exports.path_join(file_name))
+	var button: Button = start.get_node("ExportButton")
+	start._export()
+	check(DirAccess.get_files_at(exports).size() == 1, "one tap makes one ZIP")
+	check(not button.disabled, "button back when there is no save dialog")
+	button.disabled = true  # as while the save dialog is open
+	start._export()
+	start._export()
+	check(DirAccess.get_files_at(exports).size() == 1, "no extra ZIPs while the dialog is open")
+	start._on_export_place_chosen(false, PackedStringArray(), 0)
+	check(not button.disabled, "Cancel brings the button back")
+	start._message.text = ""
