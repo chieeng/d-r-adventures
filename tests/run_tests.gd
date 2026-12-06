@@ -547,6 +547,52 @@ func test_coins_and_boat() -> void:
 	check_eq(profile.coins, 10, "no second charge")
 
 
+func test_boat_medal_setting_can_be_switched_off() -> void:
+	check(Boat.require_medal(), "the medal is needed by default (project.godot)")
+	var profile := Profile.create("ANA-04", 4, _areas())
+	profile.coins = 50
+	check(not Boat.can_upgrade(profile), "50 coins alone are not enough")
+	ProjectSettings.set_setting(Boat.REQUIRE_MEDAL_SETTING, false)
+	check(not Boat.require_medal(), "the setting switches the medal rule off")
+	check(Boat.can_upgrade(profile), "with the rule off, 50 coins build the boat")
+	profile.coins = 49
+	check(not Boat.can_upgrade(profile), "the coins are still needed")
+	ProjectSettings.set_setting(Boat.REQUIRE_MEDAL_SETTING, true)
+	check(Boat.require_medal(), "switched back on")
+
+
+func test_boat_news_lines() -> void:
+	check_eq(Texts.BOAT_NEWS.size(), 3, "three changes: faster, no buoys, Isla Loro")
+	for line: String in Texts.BOAT_NEWS + [Texts.BOAT_NEWS_TITLE, Texts.BOAT_NEWS_FROM, Texts.BOAT_DONE]:
+		var words := line.replace("!", " ").replace(".", " ").replace(":", " ").split(" ", false)
+		check(not "mali" in Array(words).map(func(w: String) -> String: return w.to_lower()), "boat line never says mali")
+		check(line.length() <= 60, "short enough for Grade 4 (%s)" % line)
+		for i in range(1, words.size()):
+			for pair: String in RuleEngine.PAIRS:
+				if RuleEngine.is_pair_word(words[i].to_lower(), pair):
+					check_eq(words[i].to_lower(), RuleEngine.decide(words[i - 1], pair).answer, "'%s %s' follows the rule" % [words[i - 1], words[i]])
+
+
+func test_boat_is_faster_and_has_no_buoys() -> void:
+	check(Boat.BOAT_SPEED > Boat.RAFT_SPEED, "the boat is faster than the raft")
+	check(not SeaLayout.buoy_positions(false).is_empty(), "the raft has its buoys")
+	check(SeaLayout.buoy_positions(true).is_empty(), "the buoys are gone with the boat")
+	var loro := SeaLayout.dock_position(SeaLayout.PATH_POSITIONS[1])
+	check(SeaLayout.area(true).has_point(Vector2(loro.x, loro.z)), "the boat reaches the Isla Loro dock")
+	var boat := BoatModel.make()
+	var meshes := boat.find_children("*", "MeshInstance3D", true, false)
+	check(meshes.size() >= 8, "the boat has a hull, outriggers, cross-poles, mast and sail (%d parts)" % meshes.size())
+	check(boat.get_node_or_null("Hull") != null and boat.get_node_or_null("Rig/Sail") != null, "hull and sail are there")
+	var box := AABB()
+	for mesh: MeshInstance3D in meshes:
+		if mesh.get_parent() == boat:  # the hull and outriggers, not the turned sail
+			box = box.merge(mesh.transform * mesh.get_aabb())
+	check(box.size.z > 4.0 and box.size.x > 4.0, "a long hull with outriggers on both sides (%s)" % box.size)
+	check(box.size.z > box.size.x * 0.9, "the bow points forward (+z), the way the vessel sails")
+	check(BoatModel.CHILD_AT.y < BoatModel.GUNWALE, "the child stands inside the hull")
+	boat.free()
+
+
 # --- Research summary and export (REQ-502) ---
 
 ## One attempts.csv row as AttemptLog.read_csv gives it (every value a String).
@@ -730,7 +776,7 @@ func test_fishing_routes_pampang_only() -> void:
 	var loro: Dictionary = areas[1]
 	check(FishLook.handles(bukal, "pampang"), "Pampang opens the 3D fishing scene")
 	check(not FishLook.handles(bukal, "palengke"), "Palengke stays on the 2D screen")
-	check(not FishLook.handles(bukal, "paligsahan"), "Paligsahan stays on the 2D screen")
+	check(not FishLook.handles(bukal, "paligsahan"), "Paligsahan is not Pampang (it has its own scene)")
 	check(not FishLook.handles(loro, "takbo"), "running is not fishing")
 	check(not FishLook.handles(bukal, "nowhere"), "unknown station")
 
@@ -876,6 +922,113 @@ func test_palengke_buttons_have_icon_and_word() -> void:
 			check(colours[i] != colours[j], "SARIWA, IBALIK, ROLYO and DAGIT each keep their own colour")
 	for line in [Texts.MARKET_ASK, Texts.MARKET_FRESH, Texts.MARKET_THROWN, Texts.PRACTICE_NOT_FRESH]:
 		check(not line.is_empty() and not line.to_lower().contains("mali"), "market line never says mali")
+
+
+# --- Paligsahan: the kapitan's contest, the mastery gate (REQ-108, REQ-114) ---
+
+func test_contest_routes_test_only() -> void:
+	var areas := _areas()
+	var bukal: Dictionary = areas[0]
+	check(ContestLook.handles(bukal, "paligsahan"), "Paligsahan opens the kapitan's contest")
+	check(not ContestLook.handles(bukal, "pampang"), "Pampang is not the contest")
+	check(not ContestLook.handles(bukal, "palengke"), "Palengke is not the contest")
+	check(not ContestLook.handles(areas[1], "paligsahan"), "Isla Loro's contest is in the running game, not fishing")
+	check(not ContestLook.handles(bukal, "nowhere"), "unknown station")
+	for station: Dictionary in bukal.stations:
+		var scenes := int(FishLook.handles(bukal, station.id)) + int(MarketLook.handles(bukal, station.id)) \
+				+ int(ContestLook.handles(bukal, station.id))
+		check_eq(scenes, 1, "%s opens exactly one scene" % station.id)
+
+
+func test_contest_pips_and_lines() -> void:
+	var empty := ContestLook.pips([])
+	check_eq(empty.size(), Mastery.WINDOW_SIZE, "15 pips")
+	check(not empty.has(ContestLook.PIP_RIGHT) and not empty.has(ContestLook.PIP_MISS), "nothing played: all empty")
+	var some := ContestLook.pips([1, 0, 1])
+	check_eq(some.slice(0, 4), [ContestLook.PIP_RIGHT, ContestLook.PIP_MISS, ContestLook.PIP_RIGHT, ContestLook.PIP_EMPTY],
+		"oldest first, then empty")
+	var long: Array = []
+	for i in 20:
+		long.append(0 if i < 5 else 1)
+	check(not ContestLook.pips(long).has(ContestLook.PIP_MISS), "only the last 15 are shown")
+	check_eq(ContestLook.lamp_line(Mastery.progress([1, 1, 0])), Texts.CONTEST_LAMP_FILLING % [2, 3], "2 of 3 right")
+	var full_low: Array = []
+	for i in 15:
+		full_low.append(1 if i < 11 else 0)
+	check_eq(ContestLook.lamp_line(Mastery.progress(full_low)), Texts.CONTEST_LAMP_FULL % [11, 15], "11 of 15: keep going")
+	full_low[14] = 1
+	check_eq(ContestLook.lamp_line(Mastery.progress(full_low)), Texts.CONTEST_LAMP_LIT, "12 of 15 lights the lamp")
+	var status := {"vowel": Mastery.progress(full_low), "consonant": Mastery.progress([1]), "wy": Mastery.progress([])}
+	check_eq(ContestLook.lit_count(status), 1, "one lamp lit")
+	check_eq(ContestLook.welcome_lines(false)[0], Texts.CONTEST_WELCOME, "the kapitan says the goal")
+	check_eq(ContestLook.welcome_lines(true)[0], Texts.CONTEST_ALREADY_WON, "a winner is told they have the medal")
+	check_eq(ContestLook.medal_lines("Isla Bukal", false), [Texts.CONTEST_MEDAL % "Isla Bukal", Texts.CONTEST_SEE_AMBO],
+		"medal, then Mang Ambo for the boat")
+	check_eq(ContestLook.medal_lines("Isla Bukal", true).size(), 1, "no Mang Ambo line with a boat")
+
+
+func test_contest_board_shows_lamps() -> void:
+	var board := ContestBoard.new()
+	var trainer := _trainer("paligsahan")
+	var windows := {}
+	for context: String in trainer.contexts:
+		windows[context] = Profile.context_window(trainer.profile, "din_rin", context)
+	for i in 15:
+		windows.vowel.append(1)
+	windows.consonant.append_array([1, 0, 1])
+	board.show_status(trainer.gate_status(), windows)
+	var shown := board.shown()
+	check_eq(shown.size(), 3, "a lamp per context")
+	check(shown.vowel.lit and is_equal_approx(shown.vowel.fill, 1.0), "15 of 15: lit")
+	check(not shown.consonant.lit and is_equal_approx(shown.consonant.fill, 2.0 / 12.0), "2 right of 12 needed fills a sixth")
+	check_eq(shown.consonant.pips[1], ContestLook.PIP_MISS, "a miss shows as a hollow pip")
+	check(not shown.wy.lit and shown.wy.fill == 0.0, "w/y not played: dark")
+	check_eq(shown.wy.line, Texts.CONTEST_LAMP_FILLING % [0, 0], "w/y line")
+	check(ContestBoard.row_width() < 640, "the board leaves room for the HUD box at the top right")
+	board.free()
+
+
+func test_contest_no_help_and_every_first_try_counts() -> void:
+	var profile := Profile.create("ANA-04", 4, _areas())
+	var trainer := _trainer("paligsahan", profile)
+	var missed_context := ""
+	var glow_left := 0
+	for i in 40:
+		var shown := trainer.next_round()
+		var form := RuleEngine.FORM_R if shown.answer == RuleEngine.word_for(shown.pair, RuleEngine.FORM_R) else RuleEngine.FORM_D
+		check_eq(FishLook.fish_model(shown.help_level, form, shown.context), FishLook.FISH_PLAIN, "always the plain fish")
+		check(shown.counts, "every first try counts in the contest")
+		if shown.context == missed_context and glow_left > 0:
+			check_eq(int(shown.help_level), HelpFader.LEVEL_MEDIUM, "the glow comes back after a miss")
+			glow_left -= 1
+		else:
+			check_eq(int(shown.help_level), HelpFader.LEVEL_NONE, "no help in the contest")
+		if i == 3:
+			var miss := trainer.submit(RuleEngine.decide(shown.word_before, shown.pair).other)
+			check(miss.counted_for_gate and not miss.correct, "a first-try miss counts against the lamp")
+			missed_context = shown.context
+			glow_left = StationTypes.TEST_HELP_ITEMS
+			var retry := trainer.submit(shown.answer)
+			check(not retry.counted_for_gate, "the retry does not count")
+		else:
+			trainer.submit(shown.answer)
+	check_eq(glow_left, 0, "the glow came back for exactly two sentences")
+
+
+func test_contest_lines_use_the_rule() -> void:
+	var lines := [Texts.CONTEST_WELCOME, Texts.CONTEST_ALREADY_WON, Texts.CONTEST_BOARD, Texts.CONTEST_LAMP_FILLING,
+		Texts.CONTEST_LAMP_FULL, Texts.CONTEST_LAMP_LIT, Texts.CONTEST_LAMP_JUST_LIT, Texts.CONTEST_MEDAL, Texts.CONTEST_SEE_AMBO]
+	for line: String in lines:
+		# Any din/rin, dito/rito ... in the game's own lines must follow the rule it teaches.
+		var words := line.replace("!", " ").replace(".", " ").replace(",", " ").split(" ", false)
+		# Word by word, so "Maliwanag" [lit] is fine but "mali" [wrong] never appears.
+		check(not line.is_empty() and not "mali" in Array(words).map(func(w: String) -> String: return w.to_lower()),
+			"contest line never says mali")
+		for i in range(1, words.size()):
+			var word := words[i].to_lower()
+			for pair: String in RuleEngine.PAIRS:
+				if RuleEngine.is_pair_word(word, pair):
+					check_eq(word, RuleEngine.decide(words[i - 1], pair).answer, "'%s %s' follows the rule" % [words[i - 1], word])
 
 
 func test_hud_today_stops_at_the_daily_goal() -> void:

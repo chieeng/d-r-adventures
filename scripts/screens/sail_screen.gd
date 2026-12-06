@@ -11,8 +11,7 @@ extends Node3D
 ## areas are in SeaLayout. Islands are placed from data/areas.json in learning-path order;
 ## planned islands without an entry show "Malapit na".
 ## An island out of view gets a name tag at the screen edge with an arrow pointing to it.
-## Stubbed: the boat
-## is the raft model with a sail until a boat model is made in make_models.py.
+## After the upgrade the vessel is the fishing boat (BoatModel), faster and with no buoys.
 
 signal docked(area_id: String)  ## "" = home island
 
@@ -411,23 +410,14 @@ func _add_buoys() -> void:
 
 func _make_vessel() -> Node3D:
 	var vessel := Node3D.new()
-	var raft: Node3D = RAFT_SCENE.instantiate()
-	vessel.add_child(raft)
 	if _has_boat:
-		raft.scale = Vector3(1.3, 1.3, 1.6)
-		var sail := MeshInstance3D.new()
-		var cloth := PrismMesh.new()
-		cloth.size = Vector3(0.1, 3.0, 2.0)
-		sail.mesh = cloth
-		var white := StandardMaterial3D.new()
-		white.albedo_color = Color(0.97, 0.95, 0.9)
-		sail.material_override = white
-		sail.position = Vector3(0, 1.9, 0)
-		vessel.add_child(sail)
+		vessel.add_child(BoatModel.make())
+	else:
+		vessel.add_child(RAFT_SCENE.instantiate())
 	# The learner's child, in the Isla Ko shirt colour, faces the way the vessel goes
-	# (behind the sail on the boat).
+	# (behind the mast on the boat).
 	_child = PERSON_SCENE.instantiate()
-	_child.position = Vector3(0, RAFT_TOP * raft.scale.y, -1.3 if _has_boat else 0.0)
+	_child.position = BoatModel.CHILD_AT if _has_boat else Vector3(0, RAFT_TOP, 0.0)
 	if Store.is_signed_in():
 		_child.shirt_color = IslaKo.SHIRTS[clampi(int(Store.current.shirt), 0, IslaKo.SHIRTS.size() - 1)].color
 	vessel.add_child(_child)

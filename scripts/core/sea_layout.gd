@@ -6,8 +6,9 @@ extends RefCounted
 ##
 ## The islands sit close together so a trip is short (home to Isla Bukal is about 6-7 s
 ## on the raft): sailing is a break between learning, not the learning itself.
-## A ring of buoys holds the raft (home and Isla Bukal); the boat's ring is wider and
-## takes in Isla Loro. Planned islands stay outside both rings.
+## A ring of buoys holds the raft (home and Isla Bukal). With the boat the buoys are
+## gone (GDD §6.4); its sailing area is wider and takes in Isla Loro, and at its edge
+## the hint says the sea ends there. Planned islands stay outside both areas.
 
 const ISLAND_RADIUS := 12.5  ## island_home.glb is about 39 wide; 0.6 of its half plus a beach
 const DOCK_REACH := 6.0      ## how near the yellow ring the docking question opens
@@ -63,10 +64,13 @@ static func buoy_line(wanted: Vector3, has_boat: bool) -> String:
 	return Texts.SAIL_SEA_END
 
 
-## Buoy positions along the edge of the sailing area, one every BUOY_SPACING.
+## Buoy positions along the edge of the raft's sailing area, one every BUOY_SPACING.
+## None with the boat: the buoys disappear once Mang Ambo builds it (GDD §6.4).
 static func buoy_positions(has_boat: bool) -> Array[Vector3]:
-	var box := area(has_boat).grow(2.0)  # just outside where the vessel stops (the raft is about 3 wide)
 	var points: Array[Vector3] = []
+	if has_boat:
+		return points
+	var box := area(has_boat).grow(2.0)  # just outside where the vessel stops (the raft is about 3 wide)
 	var across := int(ceil(box.size.x / BUOY_SPACING))
 	var down := int(ceil(box.size.y / BUOY_SPACING))
 	for i in across:

@@ -74,7 +74,17 @@ const AMBO_NEED_COINS := "Kulang ka pa ng %d barya."  # [You still need %d coins
 const AMBO_NEED_MEDAL := "Kailangan mo rin ang medalya ng Isla Bukal."  # [You also need the Isla Bukal medal.]
 const AMBO_HAS_BOAT := "Ang ganda ng bangka mo! Mag-ingat sa paglalayag."  # [Your boat is lovely! Sail safely.]
 const AMBO_THANKS := "Salamat po!"  # [Thank you!]
-const BOAT_DONE := "Tapos na ang bangka mo!"  # [Your boat is done!]
+const BOAT_DONE := "Tapos na ang bangka mo! Kaya mo nang pumunta sa Isla Loro."
+	# [Your boat is done! You can go to Isla Loro now.]
+## Mang Ambo's panel right after the upgrade: what the bangka changes (teacher check).
+const BOAT_NEWS_TITLE := "Ang bago mong bangka!"  # [Your new boat!]
+const BOAT_NEWS_FROM := "Sabi ni Mang Ambo:"  # [Mang Ambo says:]
+const BOAT_NEWS := [
+	"Mas mabilis na ang paglalayag mo.",  # [You sail faster now.]
+	"Wala nang boya na haharang sa iyo.",  # [No more buoys will stop you.]
+	"Makararating ka na sa Isla Loro!",  # [You can reach Isla Loro now!]
+]
+const BOAT_NEWS_OK := "Sige po!"  # [Okay!]
 
 const ISLA_KO_TITLE := "Isla Ko"  # [My Island]
 const ISLA_KO_BITUIN := "Bituin mo: %d"  # [Your bituin: %d]
@@ -132,6 +142,21 @@ const MARKET_ASK := "Sariwa ba ang isdang ito? Basahin ang sinasabi niya."
 const MARKET_FRESH := "Sariwa nga! Sa bilao na siya."  # [Fresh indeed! Into the tray it goes.]
 const MARKET_THROWN := "Ibinalik sa dagat. Hulihin ulit gamit ang ROLYO o DAGIT!"
 	# [Thrown back into the sea. Catch it again with ROLYO or DAGIT!]
+
+
+# --- Paligsahan: the kapitan's contest (REQ-108, REQ-114; teacher check) ---
+const CONTEST_WELCOME := "Ako ang kapitan. Dito, wala nang ilaw sa isda. Sindihan ang tatlong ilaw para sa medalya!"
+	# [I am the kapitan. Here the fish have no light. Light the three lamps for the medal!]
+const CONTEST_ALREADY_WON := "Nasa iyo na ang medalya! Puwede ka pang mangisda rito."
+	# [You already have the medal! You can still fish here.]
+const CONTEST_BOARD := "Mga ilaw ng paligsahan"  # [The contest lamps]
+const CONTEST_LAMP_FILLING := "%d/%d tama"  # [%d of %d right] (right / answers so far)
+const CONTEST_LAMP_FULL := "%d/%d tama. Tuloy lang!"  # [%d of %d right. Keep going!]
+const CONTEST_LAMP_LIT := "Maliwanag na!"  # [Lit!]
+const CONTEST_LAMP_JUST_LIT := "Nagliwanag ang ilaw ng %s!"  # [The %s lamp lit up!]
+const CONTEST_MEDAL := "Iyo na ang medalya ng %s!"  # [The %s medal is yours!]
+const CONTEST_SEE_AMBO := "Ipakita ito kay Mang Ambo para sa bangka mo."
+	# [Show it to Mang Ambo for your boat.]
 
 
 ## Game-terms hint for the 1st miss.

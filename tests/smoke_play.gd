@@ -1,6 +1,6 @@
 extends SceneTree
 ## Automated play-through of the wired game: start screen -> home island -> Maglayag ->
-## sail to Isla Bukal -> win Pampang, Palengke (Aling Nena's stall) and the contest -> back home -> Mang Ambo
+## sail to Isla Bukal -> win Pampang, Palengke (Aling Nena's stall) and the kapitan's contest -> back home -> Mang Ambo
 ## builds the boat -> sail past the buoys to Isla Loro. Uses its own profile and log
 ## files, never the learners' ones. Run from the project folder:
 ##   godot --headless --path . -s res://tests/smoke_play.gd
@@ -55,6 +55,7 @@ func _run() -> void:
 	check(_is(sea, "sail_screen"), "Maglayag opens the sea")
 	await _sail_north(sea)
 	check(sea._vessel.position.z >= BUOY_LINE_Z, "raft stops at the buoys")
+	check(sea._vessel.get_node_or_null("Bangka") == null, "the raft before the upgrade")
 	check_eq(sea._hint, Texts.SAIL_BUOYS, "the north buoys point to the boat")
 	var hint: Label = sea._hud.get_node("Hint")
 	await _frames(1)
@@ -77,16 +78,21 @@ func _run() -> void:
 		_main.screen().station_chosen.emit(station_id)
 		await _frames(2)
 		var station: Node = _main.screen()
-		# Pampang is the 3D fishing scene (cast first, then a move); the others are 2D.
+		# Pampang and Paligsahan are 3D fishing scenes (cast first, then a move), Palengke
+		# is Aling Nena's stall; Isla Loro's stations are still 2D.
 		# The fish only comes up at the bite, so it is recorded after the move.
-		var fishing := _is(station, "fishing_screen")
+		var contest := _is(station, "contest_screen")
+		var fishing := _is(station, "fishing_screen") or contest
 		var market := _is(station, "palengke_screen")
-		check(fishing == (station_id == "pampang"), station_id + " opens the right scene")
+		check(_is(station, "fishing_screen") == (station_id == "pampang"), station_id + " opens the right scene")
 		check(market == (station_id == "palengke"), station_id + " opens the right scene (market)")
+		check(contest == (station_id == "paligsahan"), station_id + " opens the right scene (contest)")
 		var fish_seen := {}
 		if market:
 			await _check_market_first_fish(station)
-		if fishing:
+		if contest:
+			await _check_contest_first_fish(station)
+		if fishing and not contest:
 			check(station.cast(), "Pampang: the cast works")
 			var first: Dictionary = station.current_round()
 			var missed: Dictionary = station.choose("x")
@@ -119,6 +125,8 @@ func _run() -> void:
 			if fishing:
 				station.cast()
 			var shown: Dictionary = station.current_round()
+			if contest:
+				check(int(shown.help_level) <= 1, "Paligsahan: never full help")
 			var words: Array = station.answer_words()
 			if station._trainer.station_type == StationTypes.REPAIR and not shown.answer in words:
 				station._show_move_buttons()  # IBALIK, then the move
@@ -134,7 +142,18 @@ func _run() -> void:
 			if rounds % 20 == 0:
 				await _frames(1)
 		check(not station._pass_message.is_empty(), "%s passed (%d rounds)" % [station_id, rounds])
-		if fishing:
+		if contest:
+			check(fish_seen.keys() == ["fish_plain"], "Paligsahan: only the plain fish (%s)" % [fish_seen.keys()])
+			var lamps: Dictionary = station.lamps()
+			check(lamps.size() == 3, "Paligsahan: three lamps")
+			for context: String in lamps:
+				check(lamps[context].lit, "Paligsahan: the %s lamp is lit at the win" % context)
+			check(station._feedback.text.contains(Texts.CONTEST_MEDAL % "Isla Bukal"), "Paligsahan: the kapitan gives the medal")
+			check(station._feedback.text.contains(Texts.CONTEST_SEE_AMBO), "Paligsahan: sends the learner to Mang Ambo")
+			await create_timer(1.4).timeout  # the medal flies for ContestScreen.MEDAL_TIME (1.1 s)
+			check(station.medal_on_child(), "Paligsahan: the medal hangs on the child")
+			station.next()
+		elif fishing:
 			check(fish_seen.has("fish_plain"), "Pampang: help fades to the plain fish")
 			check(fish_seen.has("fish_open") or fish_seen.has("fish_shut"), "Pampang: a tail fish under full help")
 			station.next()
@@ -162,11 +181,24 @@ func _run() -> void:
 	_main.screen().talk_chosen.emit("mang_ambo")
 	check(store.current.boat, "boat built")
 	check_eq(store.current.coins, coins_before - 50, "50 coins taken")
+	check(_main.screen().has_boat_shown(), "the boat replaces the raft at the dock")
+	check(_main.screen().boat_news_open(), "Mang Ambo's panel says what is new")
+	check(_main.screen().camera_on_boat(), "the camera shows the new bangka")
+	_main.screen().close_boat_news()
+	check(not _main.screen().boat_news_open() and not _main.screen().camera_on_boat(), "Sige po! closes it, camera back on the child")
+	check(_main.screen().get_node("HUD").get_node("Hint").text == Texts.BOAT_DONE, "Mang Ambo says the boat is done")
 
 	# With the boat, Isla Loro is reachable.
 	_main.screen().talk_chosen.emit("dock")
 	await _frames(2)
 	sea = _main.screen()
+	check(sea._vessel.get_node_or_null("Bangka") != null, "the sea shows the fishing boat, not the raft")
+	check(sea._speed > 6.0, "the boat sails faster than the raft (%.1f)" % sea._speed)
+	var buoys := 0
+	for node in sea.get_children():
+		if node is MeshInstance3D and (node as MeshInstance3D).mesh is SphereMesh:
+			buoys += 1
+	check(buoys == 0, "no buoys with the boat (%d)" % buoys)
 	await _sail_north(sea)
 	check(sea._vessel.position.z < BUOY_LINE_Z, "boat passes the buoys")
 	sea.place_at("daw_raw")
@@ -219,6 +251,48 @@ func _check_market_first_fish(station: Node) -> void:
 	station.next()
 	await _frames(2)
 	check(station.on_stall(), "Palengke: Susunod brings a new fish to the stall")
+
+
+## Paligsahan's first fish: the kapitan says the goal, the board shows three dark
+## lamps, the fish is plain with no glow (no help), and a miss brings the glow back for
+## the next sentences of that context (medium help, REQ-108).
+func _check_contest_first_fish(station: Node) -> void:
+	check(station._feedback.text.begins_with(Texts.CONTEST_WELCOME), "Paligsahan: the kapitan says the goal")
+	check(not station.has_medal() and not station.medal_on_child(), "Paligsahan: no medal yet")
+	var lamps: Dictionary = station.lamps()
+	check(lamps.size() == 3, "Paligsahan: a lamp per context")
+	for context: String in lamps:
+		check(not lamps[context].lit, "Paligsahan: the %s lamp starts dark" % context)
+	check(not station._progress.visible and station._board.visible, "Paligsahan: the board, not the 8-of-10 line")
+	check(station.cast(), "Paligsahan: the cast works")
+	await create_timer(0.8).timeout  # the cast (FishingScreen.CAST_TIME, 0.6 s) and the bite
+	var first: Dictionary = station.current_round()
+	check(int(first.help_level) == 0, "Paligsahan: no help on the first fish")
+	check(station.fish_shown() == "fish_plain" and not station.word_glows(), "Paligsahan: plain fish, no glow")
+	var missed: Dictionary = station.choose(RuleEngine.decide(first.word_before, first.pair).other)
+	check(not missed.correct and missed.counted_for_gate, "Paligsahan: a first-try miss counts")
+	check(not missed.feedback.hint.is_empty(), "Paligsahan: a miss shows the hint")
+	check(station.fish_shown() == "fish_plain", "Paligsahan: no tail after a miss either")
+	# Practice answers at help 1 or 0 already filled part of the lamps, so the miss is
+	# the newest pip, not the first one.
+	var pips: Array = station.lamps()[first.context].pips
+	check(pips[pips.size() - 1 if not pips.has(ContestLook.PIP_EMPTY) else pips.find(ContestLook.PIP_EMPTY) - 1] == ContestLook.PIP_MISS,
+		"Paligsahan: the miss shows as the newest pip on its lamp (%s)" % [pips])
+	station.choose(first.answer)
+	station.next()
+	# The next sentence of the same context comes with the glow (medium help).
+	for i in 30:
+		station.cast()
+		var shown: Dictionary = station.current_round()
+		if shown.context == first.context:
+			check(int(shown.help_level) == 1, "Paligsahan: medium help after a miss in that context")
+			station._bite()
+			check(station.word_glows(), "Paligsahan: the ending glows again after a miss")
+			station.choose(shown.answer)
+			station.next()
+			break
+		station.choose(shown.answer)
+		station.next()
 
 
 func _is(node: Object, script_name: String) -> bool:

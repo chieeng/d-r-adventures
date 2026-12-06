@@ -7,6 +7,7 @@ extends Node
 const HOME_ISLAND := preload("res://scenes/world/home_island.tscn")
 const PAMPANG := preload("res://scenes/world/pampang.tscn")
 const PALENGKE := preload("res://scenes/world/palengke.tscn")
+const PALIGSAHAN := preload("res://scenes/world/paligsahan.tscn")
 
 var _screen: Node  ## the screen being shown
 var _home: Node    ## the home island while it is the screen, else null
@@ -28,6 +29,7 @@ func show_home() -> void:
 	_switch_to(_home)
 	_home.talk_chosen.connect(_on_talk_chosen)
 	_home.set_shirt(IslaKo.SHIRTS[clampi(int(Store.current.shirt), 0, IslaKo.SHIRTS.size() - 1)].color)
+	_home.show_vessel(Boat.has_boat(Store.current))
 	_update_mang_ambo()
 
 
@@ -64,8 +66,9 @@ func show_island(area_id: String, message: String = "") -> void:
 	hub.show_message(message)
 
 
-## Pampang (practice by a move in the fishing game) opens the 3D fishing scene and
-## Palengke (proofreading in the fishing game) Aling Nena's market stall; every other
+## Pampang (practice by a move in the fishing game) opens the 3D fishing scene,
+## Palengke (proofreading in the fishing game) Aling Nena's market stall and
+## Paligsahan (the contest in the fishing game) the kapitan's contest; every other
 ## station still uses the 2D StationScreen until its own scene exists.
 func show_station(station_id: String, area_id: String) -> void:
 	var station: Node
@@ -73,6 +76,8 @@ func show_station(station_id: String, area_id: String) -> void:
 		station = PAMPANG.instantiate()
 	elif MarketLook.handles(Store.area(area_id), station_id):
 		station = PALENGKE.instantiate()
+	elif ContestLook.handles(Store.area(area_id), station_id):
+		station = PALIGSAHAN.instantiate()
 	else:
 		station = StationScreen.new()
 	station.area_id = area_id
@@ -103,8 +108,10 @@ func _on_talk_chosen(talk_id: String) -> void:
 		"mang_ambo":
 			if Boat.upgrade(Store.current):
 				Store.notify_changed()
+				_home.show_vessel(true, true)  # the raft at the dock becomes the boat
 				_home.show_hint(Texts.BOAT_DONE)
 				_update_mang_ambo()
+				_home.show_boat_news()  # the camera shows the bangka, Mang Ambo says what is new
 			elif not Boat.has_boat(Store.current):
 				_home.show_hint(_missing_for_boat())
 
@@ -123,6 +130,6 @@ func _missing_for_boat() -> String:
 	var missing := Boat.coins_missing(Store.current)
 	if missing > 0:
 		parts.append(Texts.AMBO_NEED_COINS % missing)
-	if Boat.REQUIRE_MEDAL and not Boat.has_medal(Store.current):
+	if Boat.require_medal() and not Boat.has_medal(Store.current):
 		parts.append(Texts.AMBO_NEED_MEDAL)
 	return " ".join(parts)

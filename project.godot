@@ -25,6 +25,10 @@ _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 AttemptLog="*uid://d05d5fkr7v88g"
 Store="*uid://sj2bl0xjvami"
 
+[d_r_adventure]
+
+boat/require_medal=true
+
 [display]
 
 window/size/viewport_width=1280

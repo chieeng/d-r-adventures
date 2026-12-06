@@ -12,8 +12,15 @@ const WALK_TO_LEARN := 1.5
 const SEEN_WALK := "walk"  ## entry in profile.seen_hints
 ## Camera distance from the child along its view direction.
 const CAMERA_DISTANCE := 18.0
+## Where the fishing boat is tied up: beside the dock, a little further out than the
+## raft so its outriggers clear the planks.
+const BOAT_AT_DOCK := Vector3(17.6, 0, 6.4)
+## How far left of the bangka the camera aims while Mang Ambo's panel is open.
+const FOCUS_SHIFT := 6.0
 
 var _open_spot: TalkSpot  ## the spot the child is standing at (talk open or set aside)
+var _focus: Node3D        ## while set, the camera looks at this instead of the child
+var _news: Control        ## Mang Ambo's "what is new" panel after the upgrade
 var _walk_hint_showing := false
 var _walked := 0.0
 var _last_position := Vector3.ZERO
@@ -86,7 +93,10 @@ func _learn_walking(delta: float) -> void:
 
 
 func _camera_target() -> Vector3:
-	return _player.global_position + _camera.global_basis.z * CAMERA_DISTANCE
+	var at := _player.global_position
+	if _focus:  # the focus sits right of centre, clear of the panel on the left
+		at = _focus.global_position - _camera.global_basis.x * FOCUS_SHIFT
+	return at + _camera.global_basis.z * CAMERA_DISTANCE
 
 
 func _nearest_spot() -> TalkSpot:
@@ -115,6 +125,81 @@ func set_talk(talk_id: String, line: String, first_answer: String) -> void:
 			spot.first_answer = first_answer
 			if spot == _open_spot:
 				_hud.talk_panel.open(spot)
+
+
+## The raft at the dock, or the fishing boat once Mang Ambo has built it (REQ-201).
+## `built_now` plays the moment of the upgrade: the raft goes and the boat pops up.
+func show_vessel(has_boat: bool, built_now := false) -> void:
+	var raft: Node3D = $Raft
+	var boat := get_node_or_null("Bangka") as Node3D
+	raft.visible = not has_boat
+	if not has_boat:
+		if boat:
+			boat.queue_free()
+		return
+	if boat == null:
+		boat = BoatModel.make()
+		add_child(boat)
+		boat.position = BOAT_AT_DOCK
+		boat.rotation_degrees.y = 90  # bow out to sea, along the dock
+	if built_now:
+		boat.scale = Vector3.ONE * 0.05
+		var tween := boat.create_tween()
+		tween.tween_property(boat, "scale", Vector3.ONE, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Right after the upgrade: the camera swings to the new bangka at the dock and Mang
+## Ambo's panel says what changed (faster, no more buoys, Isla Loro). "Sige po!" closes
+## it and the camera goes back to the child. The child cannot walk while it is open.
+func show_boat_news() -> void:
+	var boat := get_node_or_null("Bangka") as Node3D
+	if boat == null:
+		return
+	_focus = boat
+	_hud.talk_panel.close()
+	_hud.joystick.visible = false
+	_player.joystick_direction = Vector2.ZERO
+	var layer := UiKit.overlay(self, 20)
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_news = layer
+	# On the left, so the bangka on the right side of the dock stays in view.
+	var rows := UiKit.panel_at(layer, Rect2(0.03, 0.2, 0.44, 0.56))
+	rows.add_child(UiKit.title(Texts.BOAT_NEWS_TITLE))
+	rows.add_child(UiKit.label(Texts.BOAT_NEWS_FROM, 22, UiKit.TITLE_COLOR, true))
+	for line: String in Texts.BOAT_NEWS:
+		rows.add_child(UiKit.label("• " + line, 26, UiKit.TEXT_COLOR, true))
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rows.add_child(spacer)
+	var ok := UiKit.button(Texts.BOAT_NEWS_OK, UiKit.GO_COLOR, 220)
+	ok.size_flags_horizontal = Control.SIZE_SHRINK_END
+	ok.pressed.connect(close_boat_news)
+	rows.add_child(ok)
+
+
+## Closes Mang Ambo's panel; the camera goes back to the child.
+func close_boat_news() -> void:
+	if _news:
+		_news.get_parent().queue_free()
+		_news = null
+	_focus = null
+	_hud.joystick.visible = true
+
+
+## True while Mang Ambo's "what is new" panel is open (for the tests).
+func boat_news_open() -> bool:
+	return _news != null
+
+
+## True when the camera is looking at the bangka (for the tests).
+func camera_on_boat() -> bool:
+	return _focus != null and _focus == get_node_or_null("Bangka")
+
+
+## True when the fishing boat is shown at the dock (for the tests).
+func has_boat_shown() -> bool:
+	var boat := get_node_or_null("Bangka") as Node3D
+	return boat != null and boat.visible and not $Raft.visible
 
 
 ## Recolours the child's shirt (Isla Ko).

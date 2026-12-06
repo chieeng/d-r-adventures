@@ -6,9 +6,18 @@ extends RefCounted
 
 const COST := 50
 const MEDAL_AREA := "din_rin"
-const REQUIRE_MEDAL := true  ## the one setting that can switch the medal rule off
+## The one setting that switches the medal rule off (GDD §6.4): Project > Project
+## Settings > D R Adventure > Boat > Require Medal (in project.godot). Without the
+## setting the medal is needed.
+const REQUIRE_MEDAL_SETTING := "d_r_adventure/boat/require_medal"
+const REQUIRE_MEDAL := true  ## the default when the setting is missing
 const RAFT_SPEED := 6.0
 const BOAT_SPEED := 10.0
+
+
+## True when the boat needs the Isla Bukal medal as well as the coins.
+static func require_medal() -> bool:
+	return bool(ProjectSettings.get_setting(REQUIRE_MEDAL_SETTING, REQUIRE_MEDAL))
 
 
 static func has_boat(profile: Dictionary) -> bool:
@@ -26,7 +35,7 @@ static func coins_missing(profile: Dictionary) -> int:
 
 static func can_upgrade(profile: Dictionary) -> bool:
 	return not has_boat(profile) and coins_missing(profile) == 0 \
-			and (has_medal(profile) or not REQUIRE_MEDAL)
+			and (has_medal(profile) or not require_medal())
 
 
 ## Takes 50 coins and gives the boat. Returns false (and changes nothing) if not allowed.
