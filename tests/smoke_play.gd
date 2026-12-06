@@ -66,21 +66,47 @@ func _run() -> void:
 		_main.screen().station_chosen.emit(station_id)
 		await _frames(2)
 		var station: Node = _main.screen()
-		check(_is(station, "station_screen"), station_id + " opens")
+		# Pampang is the 3D fishing scene (cast first, then a move); the others are 2D.
+		# The fish only comes up at the bite, so it is recorded after the move.
+		var fishing := _is(station, "fishing_screen")
+		check(fishing == (station_id == "pampang"), station_id + " opens the right scene")
+		var fish_seen := {}
+		if fishing:
+			check(station.cast(), "Pampang: the cast works")
+			var first: Dictionary = station.current_round()
+			var missed: Dictionary = station.choose("x")
+			check(not missed.correct and not missed.feedback.hint.is_empty(), "Pampang: a miss shows the hint")
+			check(station.fish_shown() != "fish_plain", "Pampang: a miss brings back the tail")
+			for button: Button in station.move_buttons().values():
+				check(button.visible and button.icon != null and not button.text.is_empty(), "Pampang: move button with icon and word")
+			station.choose(first.answer)
+			station.next()
 		var rounds := 0
 		while station._pass_message.is_empty() and rounds < 300:
+			if fishing:
+				station.cast()
 			var shown: Dictionary = station.current_round()
 			var words: Array = station.answer_words()
 			if station._trainer.station_type == StationTypes.REPAIR and not shown.answer in words:
 				station._show_move_buttons()  # IBALIK, then the move
 			station.choose(shown.answer)
+			if fishing:
+				fish_seen[station.fish_shown()] = true  # the fish out after the bite
 			if station._pass_message.is_empty():
-				station._on_next()
+				if fishing:
+					station.next()
+				else:
+					station._on_next()
 			rounds += 1
 			if rounds % 20 == 0:
 				await _frames(1)
 		check(not station._pass_message.is_empty(), "%s passed (%d rounds)" % [station_id, rounds])
-		station._on_next()
+		if fishing:
+			check(fish_seen.has("fish_plain"), "Pampang: help fades to the plain fish")
+			check(fish_seen.has("fish_open") or fish_seen.has("fish_shut"), "Pampang: a tail fish under full help")
+			station.next()
+		else:
+			station._on_next()
 		await _frames(2)
 		check(_is(_main.screen(), "island_screen"), "back to the hub after " + station_id)
 

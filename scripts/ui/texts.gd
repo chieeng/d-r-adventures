@@ -108,6 +108,7 @@ const TODAY := "Ngayon: %d/12"  # [Today: %d/12]
 const LAMP_NAMES := {"vowel": "Patinig", "consonant": "Katinig", "wy": "W at Y", "exception": "-ra -ri"}
 	# [Vowel, Consonant, W and Y, -ra -ri]
 
+const FISH_CAST := "Pindutin ang tubig para maghagis."  # [Tap the water to cast.] (Pampang 3D; teacher check)
 const PRACTICE_NEXT := "Susunod"  # [Next]
 const PRACTICE_KEEP := "SARIWA"  # [Fresh: keep it]
 const PRACTICE_THROW := "IBALIK"  # [Throw it back]

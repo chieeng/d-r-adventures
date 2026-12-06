@@ -1,0 +1,135 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/screens/fishing_screen.gd" id="1_script"]
+[ext_resource type="Material" path="res://assets/materials/sea.tres" id="2_sea"]
+[ext_resource type="PackedScene" path="res://assets/models/island_home.glb" id="3_island"]
+[ext_resource type="PackedScene" path="res://assets/models/dock.glb" id="4_dock"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/palm_tree.tscn" id="5_palm"]
+[ext_resource type="PackedScene" path="res://assets/models/rock.glb" id="6_rock"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/person.tscn" id="7_person"]
+[ext_resource type="PackedScene" path="res://assets/models/rod.glb" id="8_rod"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/blob_shadow.tscn" id="9_shadow"]
+[ext_resource type="PackedScene" path="res://assets/models/hut.glb" id="10_hut"]
+[ext_resource type="PackedScene" path="res://assets/models/mang_tibo.glb" id="11_tibo"]
+[ext_resource type="PackedScene" path="res://assets/models/cat.glb" id="12_cat"]
+[ext_resource type="PackedScene" path="res://assets/models/gull.glb" id="13_gull"]
+
+[sub_resource type="Environment" id="Environment_day"]
+background_mode = 1
+background_color = Color(0.12, 0.5, 0.72, 1)
+ambient_light_source = 2
+ambient_light_color = Color(1, 0.95, 0.84, 1)
+ambient_light_energy = 0.6
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_sea"]
+size = Vector2(600, 600)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_shallow"]
+top_radius = 26.0
+bottom_radius = 26.0
+height = 0.02
+radial_segments = 48
+
+[sub_resource type="StandardMaterial3D" id="Material_shallow"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.42, 0.9, 0.82, 0.7)
+
+[node name="Pampang" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_day")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5736, 0.8192, 0, -0.8192, 0.5736, 0, 20, 0)
+light_color = Color(1, 0.95, 0.81, 1)
+light_energy = 1.1
+
+[node name="Camera" type="Camera3D" parent="."]
+current = true
+fov = 36.0
+
+[node name="Sea" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_sea")
+material_override = ExtResource("2_sea")
+
+[node name="Shallow" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.06, 0)
+cast_shadow = 0
+mesh = SubResource("CylinderMesh_shallow")
+material_override = SubResource("Material_shallow")
+
+[node name="Shore" parent="." instance=ExtResource("3_island")]
+
+[node name="Hut" type="Node3D" parent="."]
+transform = Transform3D(0.94, 0, 0.342, 0, 1, 0, -0.342, 0, 0.94, -4.5, 1.25, 5)
+
+[node name="Model" parent="Hut" instance=ExtResource("10_hut")]
+
+[node name="BlobShadow" parent="Hut" instance=ExtResource("9_shadow")]
+transform = Transform3D(3.8, 0, 0, 0, 1, 0, 0, 0, 3.8, 0, 0.03, 0)
+
+[node name="Dock" parent="." instance=ExtResource("4_dock")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0, 0, 11)
+
+[node name="Scenery" type="Node3D" parent="."]
+
+[node name="Palm1" parent="Scenery" instance=ExtResource("5_palm")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5, 1.25, 9)
+
+[node name="Palm2" parent="Scenery" instance=ExtResource("5_palm")]
+transform = Transform3D(0, 0, -1.1, 0, 1.1, 0, 1.1, 0, 0, 6.5, 1.25, 7.5)
+
+[node name="Palm3" parent="Scenery" instance=ExtResource("5_palm")]
+transform = Transform3D(0.7071, 0, -0.7071, 0, 1, 0, 0.7071, 0, 0.7071, 1.5, 1.25, 3)
+
+[node name="Rock1" parent="Scenery" instance=ExtResource("6_rock")]
+transform = Transform3D(1.3, 0, 0, 0, 1.1, 0, 0, 0, 1.2, -6.2, 0.6, 13.8)
+
+[node name="Rock2" parent="Scenery" instance=ExtResource("6_rock")]
+transform = Transform3D(0, 0, -1, 0, 0.9, 0, 1, 0, 0, 6.8, 0.6, 14.2)
+
+[node name="Rock3" parent="Scenery" instance=ExtResource("6_rock")]
+transform = Transform3D(1.6, 0, 0, 0, 1.4, 0, 0, 0, 1.6, 9.5, 0.1, 17.5)
+
+[node name="Child" parent="." instance=ExtResource("7_person")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 18.2)
+
+[node name="RodPivot" type="Node3D" parent="Child"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.22, 0.85, 0.25)
+
+[node name="Rod" parent="Child/RodPivot" instance=ExtResource("8_rod")]
+
+[node name="MangTibo" type="Node3D" parent="."]
+transform = Transform3D(0.951, 0, -0.309, 0, 1, 0, 0.309, 0, 0.951, 3.6, 1.25, 13.6)
+
+[node name="Model" parent="MangTibo" instance=ExtResource("11_tibo")]
+
+[node name="BlobShadow" parent="MangTibo" instance=ExtResource("9_shadow")]
+transform = Transform3D(1.2, 0, 0, 0, 1, 0, 0, 0, 1.2, 0, 0.03, 0)
+
+[node name="Cat" type="Node3D" parent="."]
+transform = Transform3D(1.3, 0, 0.75, 0, 1.5, 0, -0.75, 0, 1.3, -2.4, 1.25, 14.6)
+
+[node name="Model" parent="Cat" instance=ExtResource("12_cat")]
+
+[node name="BlobShadow" parent="Cat" instance=ExtResource("9_shadow")]
+transform = Transform3D(0.45, 0, 0, 0, 1, 0, 0, 0, 0.45, 0, 0.03, 0)
+
+[node name="Gulls" type="Node3D" parent="."]
+
+[node name="Gull1" parent="Gulls" instance=ExtResource("13_gull")]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, 0, 0, 1.5, 0, 6, 12)
+
+[node name="Gull2" parent="Gulls" instance=ExtResource("13_gull")]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, 0, 0, 1.5, 4, 7, 10)
+
+[node name="BiteSpot" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.6, 0, 18.3)
+
+[node name="FishShadow" parent="BiteSpot" instance=ExtResource("9_shadow")]
+transform = Transform3D(2.6, 0, 0, 0, 1, 0, 0, 0, 1.4, 0, 0.02, 0)
+visible = false

@@ -1,0 +1,504 @@
+class_name FishingScreen
+extends Node3D
+## Pampang in 3D (REQ-106, GDD §7.1, §8.3, §8.4), laid out like the old build's Pampang:
+## the view is from the sea toward Isla Bukal, and the learner's child stands at the end
+## of the dock facing the camera with a rod. Mang Tibo waves from the shore (he never
+## fishes), a cat sits on the beach and gulls fly over (decoration only). Tap the water to cast (never scored), a fish bites carrying
+## the word before the d/r word, and its tail shows that word's ending:
+##   wide soft fan (fish_open)    -> ROLYO -> the r form   (vowel, w or y)
+##   narrow hard spike (fish_shut) -> DAGIT -> the d form   (consonant)
+##   spiny fan (fish_spiny)       -> DAGIT -> the d form   (-ra -ri -raw -ray, Island 4)
+## Help (from the Trainer, capped at 2 here): 2 = lantern light, tail shape and glowing
+## ending; 1 = plain fish, ending still glows; 0 = plain fish, no glow.
+## The fish waits for a move: no timer, no lives, nothing is lost on a miss.
+## It plays through the same Trainer calls as StationScreen (Store.make_trainer and
+## Store.answer), so help, feedback, review, rewards, saving and the log all apply.
+## Emits `finished(message)` like StationScreen, so main.gd treats both the same.
+## Screen: the word on a wooden sign over the fish (Plank), the cast prompt and the
+## feedback in a cream bubble at the bottom centre, ROLYO bottom-left and DAGIT
+## bottom-right (MoveButton, icon and word, REQ-510), the rebuild's HUD on top.
+
+signal finished(message: String)
+
+const FISH_SCALE := 1.8
+## Animation lengths in seconds; each step stays within 1-2 s so a rule decision
+## comes every few seconds (GDD §5).
+const CAST_TIME := 0.6
+const BITE_TIME := 0.5
+const LAND_TIME := 0.8
+const CAMERA_AT := Vector3(0.0, 12.5, 30.0)
+const CAMERA_LOOK := Vector3(0.0, 0.5, 15.0)
+const SIGN_FONT := 42
+
+enum State { READY, CASTING, BITING, LANDED }
+
+var area_id := ""
+var station_id := ""
+
+var state := State.READY
+var _trainer: Trainer
+var _shown: Dictionary = {}
+var _help_shown := 0  ## the help level the fish is shown at now
+var _started_ms := 0
+var _pass_message := ""
+var _fish: Node3D
+var _bobber: MeshInstance3D
+var _line: MeshInstance3D
+var _lantern: MeshInstance3D
+
+var _clock := 0.0
+
+var _ui: Control
+var _sign: Plank  ## the word before, on a wooden sign over the fish
+var _sentence: RichTextLabel
+var _feedback: Label
+var _feedback_panel: PanelContainer
+var _progress: Label
+var _move_buttons: Dictionary = {}  ## form ("r" / "d") -> its MoveButton
+var _next: Button
+var _moves: Dictionary = {}  ## word -> its button, while a fish is biting
+
+@onready var _camera: Camera3D = $Camera
+@onready var _child: Node3D = $Child
+@onready var _rod_pivot: Node3D = $Child/RodPivot
+@onready var _bite_spot: Node3D = $BiteSpot
+@onready var _tibo: Node3D = $MangTibo
+@onready var _cat: Node3D = $Cat
+@onready var _gulls: Array[Node] = $Gulls.get_children()
+
+
+
+func _ready() -> void:
+	_camera.position = CAMERA_AT
+	_camera.look_at(CAMERA_LOOK)
+	_sway(_tibo, 1.7)
+	if Store.is_signed_in():
+		_child.shirt_color = IslaKo.SHIRTS[clampi(int(Store.current.shirt), 0, IslaKo.SHIRTS.size() - 1)].color
+	_build_tackle()
+	_build_ui()
+	_trainer = Store.make_trainer(area_id, station_id)
+	if _trainer == null:
+		_say([Texts.STATION_LOCKED], UiKit.TITLE_COLOR)
+		return
+	_update_progress()
+	_ready_to_cast()
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	_draw_line()
+	_fly_gulls()
+	if _fish and _sign.visible:
+		var at := _camera.unproject_position(_fish.global_position + Vector3(0, 0.8, 0))
+		_sign.position = at - Vector2(_sign.size.x / 2, _sign.size.y + 30)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if state != State.READY:
+		return
+	var click := event as InputEventMouseButton  # a touch arrives as a mouse click too
+	if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
+		get_viewport().set_input_as_handled()
+		cast()
+
+
+# --- what the tests and the play-through call ---
+
+## Casts the line (tap on the water). Never scored or logged. Returns false if not ready.
+func cast() -> bool:
+	if state != State.READY or _trainer == null:
+		return false
+	_shown = _trainer.next_round()
+	if _shown.is_empty():
+		_say([Texts.SAIL_NO_DOCK], UiKit.TITLE_COLOR)
+		return false
+	state = State.CASTING
+	_say([], UiKit.TEXT_COLOR)
+	_sentence.hide()
+	_help_shown = int(_shown.help_level)
+	_swing_rod()
+	var tween := create_tween()
+	tween.tween_interval(CAST_TIME)
+	tween.tween_callback(_bite)
+	return true
+
+
+## Answers as if the learner pressed the move for `word` (the r or d form).
+func choose(word: String) -> Dictionary:
+	if state != State.BITING and state != State.CASTING:
+		return {}
+	if state == State.CASTING:
+		_bite()
+	var result: Dictionary = Store.answer(_trainer, word, Time.get_ticks_msec() - _started_ms)
+	_update_progress()
+	if result.correct:
+		_land(result)
+	else:
+		_missed(result)
+	return result
+
+
+## Leaves a landed fish and gets ready for the next cast (the Susunod button).
+func next() -> void:
+	if state != State.LANDED:
+		return
+	if not _pass_message.is_empty():
+		finished.emit(_pass_message)
+		return
+	_ready_to_cast()
+
+
+func answer_words() -> Array:
+	return _moves.keys()
+
+
+func current_round() -> Dictionary:
+	return _shown
+
+
+## The fish model shown now ("" when no fish is out).
+func fish_shown() -> String:
+	return String(_fish.get_meta("model", "")) if _fish else ""
+
+
+func word_glows() -> bool:
+	return _sign.visible and _sign.glow_count > 0
+
+
+## The move buttons (ROLYO, DAGIT) by form, for the tests.
+func move_buttons() -> Dictionary:
+	return _move_buttons
+
+
+# --- the steps of one fish ---
+
+func _ready_to_cast() -> void:
+	state = State.READY
+	_shown = {}
+	_clear_fish()
+	_clear_buttons()
+	_sign.hide()
+	_sentence.hide()
+	_next.hide()
+	_bobber.hide()
+	_say([Texts.FISH_CAST], UiKit.TEXT_COLOR)
+
+
+func _bite() -> void:
+	if state != State.CASTING:
+		return
+	state = State.BITING
+	_started_ms = Time.get_ticks_msec()
+	_bobber.position = _bite_spot.position + Vector3(-1.2, 0.05, 0)
+	_bobber.show()
+	_show_fish(_help_shown, true)
+	_show_move_buttons()
+
+
+func _missed(result: Dictionary) -> void:
+	# Full help returns for the retry (GDD §8.4); the Trainer says how much.
+	_help_shown = _trainer._retry_help()
+	_show_fish(_help_shown, false)
+	var feedback: Dictionary = result.feedback
+	var lines: Array[String] = []
+	for key in ["hint", "rule", "example"]:
+		if not String(feedback[key]).is_empty():
+			lines.append(feedback[key])
+	_say(lines, UiKit.TITLE_COLOR)
+	if feedback.move_button and _moves.has(_shown.answer):
+		_wiggle(_moves[_shown.answer])
+
+
+func _land(result: Dictionary) -> void:
+	state = State.LANDED
+	_clear_buttons()
+	_sign.hide()
+	_bobber.hide()
+	_lantern.hide()
+	_hop(_cat, 0.3)  # the cat is glad
+	_bite_spot.get_node("FishShadow").hide()
+	var sentence := ItemBank.fill(_shown.item, _shown.answer)
+	_sentence.text = "[center]%s[/center]" % FishLook.sentence_bbcode(_shown.item, _shown.answer)
+	_sentence.show()
+	Speech.say(sentence)  # read aloud when the device has a Filipino voice (REQ-106)
+	var lines: Array[String] = [Texts.PRACTICE_CAUGHT]
+	if result.rewards.stamp:
+		lines.append(Texts.STAMP_EARNED)
+	if result.area_mastered:
+		_pass_message = Texts.AREA_MASTERED
+		lines.append(_pass_message)
+	elif result.station_passed:
+		_pass_message = Texts.STATION_PASSED
+		lines.append(_pass_message)
+	_say(lines, UiKit.GO_COLOR)
+	_next.show()
+	if _fish:
+		var hand := _child.global_position + Vector3(0.9, 1.0, 0.7)  # held up beside the child
+		var tween := create_tween().set_parallel()
+		tween.tween_property(_fish, "global_position", hand, LAND_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.tween_property(_fish, "rotation_degrees:z", 70.0, LAND_TIME)
+
+
+# --- 3D pieces ---
+
+func _build_tackle() -> void:
+	_bobber = MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 0.14
+	ball.height = 0.28
+	_bobber.mesh = ball
+	_bobber.material_override = _flat(Color(0.93, 0.27, 0.23))
+	_bobber.hide()
+	add_child(_bobber)
+	_line = MeshInstance3D.new()
+	_line.mesh = ImmediateMesh.new()
+	_line.material_override = _flat(Color(0.95, 0.95, 0.92))
+	_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_line)
+	# Lantern light under the fish at full help: a soft yellow glow on the water.
+	_lantern = MeshInstance3D.new()
+	var disc := PlaneMesh.new()
+	disc.size = Vector2(4.2, 3.0)
+	_lantern.mesh = disc
+	var glow := _bite_spot.get_node("FishShadow").material_override.duplicate() as StandardMaterial3D
+	glow.albedo_color = Color(1.0, 0.85, 0.3, 0.9)
+	glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_lantern.material_override = glow
+	_lantern.position = _bite_spot.position + Vector3(0, 0.03, 0)
+	_lantern.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lantern.hide()
+	add_child(_lantern)
+
+
+func _flat(colour: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = colour
+	mat.roughness = 1.0
+	return mat
+
+
+## The fish for this help level at the bite spot. `rise` plays the bite (the fish comes up).
+func _show_fish(help_level: int, rise: bool) -> void:
+	var form := RuleEngine.FORM_R if _shown.answer == RuleEngine.word_for(_shown.pair, RuleEngine.FORM_R) else RuleEngine.FORM_D
+	var model := FishLook.fish_model(help_level, form, _shown.context)
+	if fish_shown() != model:
+		var old_position := _fish.position if _fish else Vector3.ZERO
+		_clear_fish()
+		_fish = (load(FishLook.FISH_DIR + model + ".glb") as PackedScene).instantiate()
+		_fish.set_meta("model", model)
+		_fish.scale = Vector3.ONE * FISH_SCALE
+		_fish.rotation_degrees = Vector3(0, 180, 0)  # side on to the camera, tail to the right
+		add_child(_fish)
+		_fish.position = old_position if not rise else _bite_spot.position + Vector3(0, -0.6, 0)
+	if rise:
+		create_tween().tween_property(_fish, "position", _bite_spot.position + Vector3(0, 0.1, 0), BITE_TIME) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_lantern.visible = help_level >= HelpFader.LEVEL_FULL
+	_bite_spot.get_node("FishShadow").show()
+	var word := String(_shown.word_before).strip_edges()
+	_sign.text = word
+	_sign.glow_count = String(_shown.ending).length() if FishLook.glows(help_level) else 0
+	_sign.size = Plank.measure(_ui.get_theme_default_font(), word, SIGN_FONT, 140.0)
+	_sign.refresh()
+	_sign.show()
+
+
+func _clear_fish() -> void:
+	if _fish:
+		_fish.queue_free()
+		_fish = null
+	_lantern.hide()
+	_bite_spot.get_node("FishShadow").hide()
+
+
+func _swing_rod() -> void:
+	var tween := create_tween()
+	tween.tween_property(_rod_pivot, "rotation_degrees:x", 35.0, CAST_TIME * 0.4)
+	tween.tween_property(_rod_pivot, "rotation_degrees:x", -15.0, CAST_TIME * 0.3)
+	tween.tween_property(_rod_pivot, "rotation_degrees:x", 0.0, CAST_TIME * 0.3)
+
+
+## The fishing line from the rod tip to the bobber (or hanging down when not cast).
+func _draw_line() -> void:
+	var mesh := _line.mesh as ImmediateMesh
+	mesh.clear_surfaces()
+	var tip := _rod_pivot.global_transform * Vector3(0, 1.2, 1.4)
+	var end := _bobber.global_position if _bobber.visible else tip + Vector3(0, -0.8, 0)
+	if state == State.LANDED and _fish:
+		end = _fish.global_position
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	mesh.surface_add_vertex(tip)
+	mesh.surface_add_vertex(end)
+	mesh.surface_end()
+
+
+# --- 2D pieces ---
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	_ui = Control.new()
+	_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_ui)
+	var stats := HudStats.new()
+	stats.area_id = area_id
+	_ui.add_child(stats)
+
+	var top := HBoxContainer.new()
+	top.position = Vector2(16, 16)
+	top.add_theme_constant_override("separation", 16)
+	var back := UiKit.button(Texts.BACK, UiKit.BACK_COLOR, 140)
+	back.pressed.connect(func() -> void: finished.emit(_pass_message))
+	top.add_child(back)
+	var title := UiKit.label(IslandScreen.STATION_NAMES.get(station_id, station_id), 34, Color.WHITE)
+	title.add_theme_color_override("font_outline_color", Color(0.1, 0.2, 0.3))
+	title.add_theme_constant_override("outline_size", 8)
+	top.add_child(title)
+	_ui.add_child(top)
+	_progress = UiKit.label("", 22, Color.WHITE)
+	_progress.add_theme_color_override("font_outline_color", Color(0.1, 0.2, 0.3))
+	_progress.add_theme_constant_override("outline_size", 6)
+	_progress.position = Vector2(20, 92)
+	_ui.add_child(_progress)
+
+	# The word before, on a wooden sign over the fish (help: the ending glows).
+	_sign = Plank.new()
+	_sign.font_size = SIGN_FONT
+	_sign.hide()
+	_ui.add_child(_sign)
+
+	# The landed fish's sentence, near the top.
+	_sentence = RichTextLabel.new()
+	_sentence.bbcode_enabled = true
+	_sentence.fit_content = true
+	_sentence.scroll_active = false
+	_sentence.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sentence.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_sentence.offset_left = -520
+	_sentence.offset_right = 520
+	_sentence.offset_top = 200  # below the HUD lamps
+	_sentence.add_theme_font_size_override("normal_font_size", 40)
+	_sentence.add_theme_color_override("default_color", Color.WHITE)
+	_sentence.add_theme_color_override("font_outline_color", Color(0.1, 0.2, 0.3))
+	_sentence.add_theme_constant_override("outline_size", 12)
+	_sentence.hide()
+	_ui.add_child(_sentence)
+
+	# The cream bubble at the bottom centre, between the two moves: the cast prompt,
+	# hints, the rule and the example. It grows upward for longer feedback.
+	var bottom := VBoxContainer.new()  # keeps the bubble at the bottom, as tall as its text
+	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom.offset_top = -320
+	bottom.offset_bottom = -14
+	bottom.alignment = BoxContainer.ALIGNMENT_END
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(bottom)
+	_feedback_panel = UiKit.panel()
+	_feedback_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_feedback_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_feedback_panel.custom_minimum_size = Vector2(620, 0)
+	_feedback = UiKit.label("", 24, UiKit.TEXT_COLOR, true)
+	_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_feedback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_feedback_panel.add_child(_feedback)
+	_feedback_panel.hide()
+	bottom.add_child(_feedback_panel)
+
+	# The two moves: ROLYO bottom-left, DAGIT bottom-right (the same place every time).
+	for form in [RuleEngine.FORM_R, RuleEngine.FORM_D]:
+		var b := MoveButton.for_move(Texts.GAME_FISHING, form)
+		var left: bool = form == RuleEngine.FORM_R
+		b.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT if left else Control.PRESET_BOTTOM_RIGHT)
+		b.grow_horizontal = Control.GROW_DIRECTION_END if left else Control.GROW_DIRECTION_BEGIN
+		b.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		b.offset_left = 18.0 if left else -18.0 - MoveButton.SIZE.x
+		b.offset_right = 18.0 + MoveButton.SIZE.x if left else -18.0
+		b.offset_top = -14 - MoveButton.SIZE.y
+		b.offset_bottom = -14
+		b.pressed.connect(_on_move.bind(form))
+		b.hide()
+		_ui.add_child(b)
+		_move_buttons[form] = b
+
+	# Susunod, where DAGIT was, once the fish is landed.
+	_next = UiKit.button(Texts.PRACTICE_NEXT, UiKit.GO_COLOR, 220)
+	_next.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_next.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_next.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_next.offset_right = -18
+	_next.offset_bottom = -30
+	_next.pressed.connect(next)
+	_next.hide()
+	_ui.add_child(_next)
+
+
+## ROLYO gives the r form, DAGIT the d form (Texts.MOVES); the words come from the pair.
+func _show_move_buttons() -> void:
+	_moves.clear()
+	for form: String in _move_buttons:
+		_moves[RuleEngine.word_for(_shown.pair, form)] = _move_buttons[form]
+		_move_buttons[form].show()
+
+
+func _on_move(form: String) -> void:
+	choose(RuleEngine.word_for(_shown.pair, form))
+
+
+func _clear_buttons() -> void:
+	_moves.clear()
+	for b: Button in _move_buttons.values():
+		b.hide()
+		b.rotation = 0.0
+
+
+## Shows lines in the bubble; no lines hides it. Mang Tibo hops as if he says them.
+func _say(lines: Array[String], colour: Color) -> void:
+	_feedback.text = "\n".join(lines)
+	_feedback.add_theme_color_override("font_color", colour)
+	_feedback_panel.visible = not lines.is_empty()
+	if not lines.is_empty() and is_node_ready():
+		_hop(_tibo, 0.22)
+
+
+func _update_progress() -> void:
+	var progress := _trainer.station_progress()
+	_progress.text = Texts.HUB_PASSED if progress.passed else Texts.PRACTICE_PROGRESS % progress.correct
+
+
+func _wiggle(button: Control) -> void:
+	button.pivot_offset = button.size / 2
+	var tween := create_tween().set_loops(3)
+	tween.tween_property(button, "rotation", 0.12, 0.08)
+	tween.tween_property(button, "rotation", -0.12, 0.08)
+	tween.tween_property(button, "rotation", 0.0, 0.08)
+
+
+# --- life on the shore (decoration only: no taps, no rewards) ---
+
+## Two gulls circle over the island.
+func _fly_gulls() -> void:
+	for i in _gulls.size():
+		var gull: Node3D = _gulls[i]
+		var angle := _clock * (0.32 + i * 0.09) + i * PI
+		var radius := 5.5 + i * 2.0
+		gull.position = Vector3(cos(angle) * radius, 6.5 + i * 0.8 + sin(_clock * 1.3 + i) * 0.3, sin(angle) * radius * 0.5 + 10.0)
+		gull.rotation = Vector3(0, -angle + PI, 0.25)
+
+
+## A slow, small squash and stretch, so a person looks alive.
+func _sway(node: Node3D, seconds: float) -> void:
+	var base := node.scale
+	var tween := node.create_tween().set_loops()
+	tween.tween_property(node, "scale", base * Vector3(1.02, 0.97, 1.02), seconds).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(node, "scale", base, seconds).set_trans(Tween.TRANS_SINE)
+
+
+## A quick hop (Mang Tibo when he speaks, the cat when a fish lands).
+func _hop(node: Node3D, height: float) -> void:
+	if not node.has_meta("ground_y"):
+		node.set_meta("ground_y", node.position.y)  # so hops that overlap never drift up
+	var ground: float = node.get_meta("ground_y")
+	var tween := node.create_tween()
+	tween.tween_property(node, "position:y", ground + height, 0.12).set_ease(Tween.EASE_OUT)
+	tween.tween_property(node, "position:y", ground, 0.16).set_ease(Tween.EASE_IN)

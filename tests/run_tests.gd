@@ -692,3 +692,55 @@ func test_speech_silent_when_headless() -> void:
 	check(not Speech.say("Masaya rin ang mga bata sa pista."), "say() does nothing without a voice")
 	check(not Speech.say("   "), "an empty sentence is never spoken")
 	check(bool(ProjectSettings.get_setting("audio/general/text_to_speech", false)), "text-to-speech is on in project settings")
+
+
+# --- Pampang 3D fishing (REQ-106) ---
+
+func test_fishing_fish_by_help_level() -> void:
+	var r := RuleEngine.FORM_R
+	var d := RuleEngine.FORM_D
+	check_eq(FishLook.fish_model(2, r, "vowel"), "fish_open", "full help, r form: soft fan tail")
+	check_eq(FishLook.fish_model(2, r, "wy"), "fish_open", "full help, w/y: soft fan tail")
+	check_eq(FishLook.fish_model(2, d, "consonant"), "fish_shut", "full help, d form: hard spike tail")
+	check_eq(FishLook.fish_model(2, d, "exception"), "fish_spiny", "full help, exception: spiny tail")
+	check_eq(FishLook.fish_model(1, r, "vowel"), "fish_plain", "medium help: plain fish")
+	check_eq(FishLook.fish_model(1, d, "consonant"), "fish_plain", "medium help hides the spike too")
+	check_eq(FishLook.fish_model(0, d, "exception"), "fish_plain", "no help: plain fish")
+	check(FishLook.glows(2) and FishLook.glows(1), "ending glows at help 2 and 1")
+	check(not FishLook.glows(0), "no glow at help 0")
+	for model in ["fish_open", "fish_shut", "fish_plain", "fish_spiny"]:
+		check(ResourceLoader.exists(FishLook.FISH_DIR + model + ".glb"), model + " model exists")
+
+
+func test_fishing_texts() -> void:
+	check_eq(FishLook.word_bbcode("Masipag", "g", true), "Masipa[color=%s]g[/color]" % FishLook.GLOW, "ending glows")
+	check_eq(FishLook.word_bbcode("Masipag", "g", false), "Masipag", "no glow without help")
+	check_eq(FishLook.word_bbcode("Ako", "x", true), "Ako", "no glow when the ending does not match")
+	var item := {"sentence": "Masipag ___ si Lito sa bukid."}
+	check_eq(FishLook.sentence_bbcode(item, "din"),
+		"Masipag [color=%s]din[/color] si Lito sa bukid." % FishLook.WORD_COLOUR, "d/r word in colour")
+	check(not Texts.FISH_CAST.is_empty(), "cast prompt text")
+	for form in [RuleEngine.FORM_R, RuleEngine.FORM_D]:
+		check(Texts.MOVES[Texts.GAME_FISHING].has(form), "fishing move for the %s form" % form)
+
+
+func test_fishing_routes_pampang_only() -> void:
+	var areas := _areas()
+	var bukal: Dictionary = areas[0]
+	var loro: Dictionary = areas[1]
+	check(FishLook.handles(bukal, "pampang"), "Pampang opens the 3D fishing scene")
+	check(not FishLook.handles(bukal, "palengke"), "Palengke stays on the 2D screen")
+	check(not FishLook.handles(bukal, "paligsahan"), "Paligsahan stays on the 2D screen")
+	check(not FishLook.handles(loro, "takbo"), "running is not fishing")
+	check(not FishLook.handles(bukal, "nowhere"), "unknown station")
+
+
+func test_move_buttons_have_icon_and_word() -> void:
+	# REQ-510: a large button per move with an icon and its move word.
+	for form in [RuleEngine.FORM_R, RuleEngine.FORM_D]:
+		var b := MoveButton.for_move(Texts.GAME_FISHING, form)
+		check_eq(b.text, Texts.MOVES[Texts.GAME_FISHING][form], "%s button shows its move word" % form)
+		check(b.icon != null, "%s button has its icon" % form)
+		check(b.custom_minimum_size.x >= 200 and b.custom_minimum_size.y >= 120, "%s button is a large tap target" % form)
+		b.free()
+	check(MoveButton.COLOURS[RuleEngine.FORM_R] != MoveButton.COLOURS[RuleEngine.FORM_D], "each move keeps its own colour")
