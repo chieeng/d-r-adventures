@@ -1031,6 +1031,118 @@ func test_contest_lines_use_the_rule() -> void:
 					check_eq(word, RuleEngine.decide(words[i - 1], pair).answer, "'%s %s' follows the rule" % [words[i - 1], word])
 
 
+
+# --- Isla Loro: Takbo, the messenger's run, and its Paligsahan (REQ-106, REQ-108, GDD 7.2) ---
+
+func test_running_routes_takbo_and_contest() -> void:
+	var areas := _areas()
+	var loro: Dictionary = areas[1]
+	check(RunLook.handles_practice(loro, "takbo"), "Takbo opens the run")
+	check(RunLook.handles_contest(loro, "paligsahan"), "Isla Loro's Paligsahan opens the run in full mist")
+	check(not RunLook.handles_practice(loro, "paligsahan"), "the contest is not practice")
+	check(not RunLook.handles_contest(loro, "takbo"), "Takbo is not the contest")
+	check(not RunLook.handles_practice(loro, "nowhere") and not RunLook.handles_contest(loro, "nowhere"), "unknown station")
+	for station: Dictionary in areas[0].stations:
+		check(not RunLook.handles_practice(areas[0], station.id) and not RunLook.handles_contest(areas[0], station.id),
+			"Isla Bukal's %s is not the running game" % station.id)
+	for station: Dictionary in loro.stations:
+		var scenes := int(FishLook.handles(loro, station.id)) + int(MarketLook.handles(loro, station.id)) \
+				+ int(ContestLook.handles(loro, station.id)) + int(RunLook.handles_practice(loro, station.id)) \
+				+ int(RunLook.handles_contest(loro, station.id))
+		check_eq(scenes, 1, "Isla Loro's %s opens exactly one scene" % station.id)
+
+
+func test_running_obstacle_by_ending() -> void:
+	# A vowel, w or y ending: a stream, leap over it (RAGASA, r form); a consonant: a log, duck (DAPA, d form).
+	for item: Dictionary in _bank("daw_raw") + _bank("din_rin"):
+		var shown := {"answer": item.answer, "pair": item.pair}
+		var form := RunLook.form_of(shown)
+		var kind := RunLook.obstacle_for(form)
+		if item.context == RuleEngine.CONTEXT_CONSONANT:
+			check(form == RuleEngine.FORM_D and kind == RunLook.LOG, "%s: consonant -> log -> DAPA" % item.id)
+		else:
+			check(form == RuleEngine.FORM_R and kind == RunLook.STREAM, "%s: vowel or w/y -> stream -> RAGASA" % item.id)
+	check_eq(Texts.MOVES[Texts.GAME_RUNNING][RuleEngine.FORM_R], "RAGASA", "the r form is RAGASA (leap)")
+	check_eq(Texts.MOVES[Texts.GAME_RUNNING][RuleEngine.FORM_D], "DAPA", "the d form is DAPA (duck)")
+
+
+func test_running_help_is_mist() -> void:
+	check(RunLook.obstacle_seen(HelpFader.LEVEL_FULL) and RunLook.glows(HelpFader.LEVEL_FULL), "full help: obstacle seen, ending glows")
+	check(not RunLook.obstacle_seen(HelpFader.LEVEL_MEDIUM) and RunLook.glows(HelpFader.LEVEL_MEDIUM), "medium help: the sign only, ending glows")
+	check(not RunLook.obstacle_seen(HelpFader.LEVEL_NONE) and not RunLook.glows(HelpFader.LEVEL_NONE), "no help: the sign only, no glow")
+	check(RunLook.mist(HelpFader.LEVEL_NONE) > RunLook.mist(HelpFader.LEVEL_MEDIUM), "less help, more mist")
+	check_eq(RunLook.mist(HelpFader.LEVEL_FULL), 0.0, "full help: clear air")
+	check_eq(RunLook.lane_x(-3), RunLook.LANES[0], "lanes clamp left")
+	check_eq(RunLook.lane_x(9), RunLook.LANES[2], "lanes clamp right")
+
+
+func test_running_contest_has_no_help() -> void:
+	var profile := Profile.create("ANA-04", 4, _areas())
+	profile.areas.daw_raw.unlocked = true
+	var trainer := _trainer("paligsahan", profile, 1)
+	var glow_left := 0
+	var missed_context := ""
+	for i in 30:
+		var shown := trainer.next_round()
+		check(shown.counts, "every first try counts in Isla Loro's contest")
+		check(not RunLook.obstacle_seen(shown.help_level), "the contest never shows the stream or log first")
+		if shown.context == missed_context and glow_left > 0 and not shown.is_review:
+			check(RunLook.glows(shown.help_level), "the glow comes back after a miss")
+			glow_left -= 1
+		elif glow_left == 0:
+			check_eq(RunLook.mist(shown.help_level), RunLook.mist(HelpFader.LEVEL_NONE), "full mist in the contest")
+		if i == 2:
+			trainer.submit(RuleEngine.decide(shown.word_before, shown.pair).other)
+			missed_context = shown.context
+			glow_left = StationTypes.TEST_HELP_ITEMS
+		trainer.submit(shown.answer)
+
+
+func test_running_pieces() -> void:
+	var gate := RunProps.gate()
+	check(gate.get_child_count() > 4, "the gate has posts, a crossbar and a board")
+	var stream := RunProps.obstacle(RunLook.STREAM)
+	var log_piece := RunProps.obstacle(RunLook.LOG)
+	check_eq(stream.name, "Stream", "the r form gets the stream")
+	check_eq(log_piece.name, "Log", "the d form gets the log")
+	check(RunProps.LOG_HEIGHT > 1.0 and RunProps.LOG_HEIGHT < 1.8, "the log is at a child's head height")
+	var parrot := RunProps.parrot()
+	check(parrot.get_node_or_null("WingL") != null and parrot.get_node_or_null("WingR") != null, "the loro has two wings")
+	for node: Node in [gate, stream, log_piece, parrot, RunProps.coconut()]:
+		node.free()
+
+
+func test_running_move_buttons_have_icon_and_word() -> void:
+	for form in [RuleEngine.FORM_R, RuleEngine.FORM_D]:
+		var b := MoveButton.for_move(Texts.GAME_RUNNING, form)
+		check_eq(b.text, Texts.MOVES[Texts.GAME_RUNNING][form], "%s running button shows its move word" % form)
+		check(b.icon != null, "%s running button has its icon" % form)
+		check(b.custom_minimum_size.x >= 200 and b.custom_minimum_size.y >= 120, "%s running button is a large tap target" % form)
+		b.free()
+
+
+func test_running_lines_use_the_rule() -> void:
+	var lines := [Texts.RUN_START, Texts.RUN_LANES, Texts.RUN_PASSED, Texts.RUN_COCONUTS, Texts.RUN_CONTEST_WELCOME,
+		Texts.RUN_CONTEST_ALREADY_WON, Texts.LAOT_SOON, Texts.HUB_SOON, Texts.AREA_MASTERED_LAST]
+	for hint_context in ["vowel", "consonant", "wy"]:
+		lines.append(Texts.hint(Texts.GAME_RUNNING, hint_context, "a"))
+	for line: String in lines:
+		var words := line.replace("!", " ").replace(".", " ").replace(",", " ").replace(":", " ").split(" ", false)
+		check(not line.is_empty() and not "mali" in Array(words).map(func(w: String) -> String: return w.to_lower()),
+			"running line never says mali")
+		for i in range(1, words.size()):
+			var word := words[i].to_lower()
+			for pair: String in RuleEngine.PAIRS:
+				if RuleEngine.is_pair_word(word, pair):
+					check_eq(word, RuleEngine.decide(words[i - 1], pair).answer, "'%s %s' follows the rule" % [words[i - 1], word])
+
+
+func test_laot_waits_as_a_placeholder() -> void:
+	var loro: Dictionary = _areas()[1]
+	check("laot" in StationTypes.COMING_SOON.get("daw_raw", []), "Isla Loro's hub shows Laot as coming soon")
+	for station: Dictionary in loro.stations:
+		check(station.id != "laot", "Laot is not in the learning path yet, so it never locks the contest")
+
 func test_hud_today_stops_at_the_daily_goal() -> void:
 	check_eq(HudStats.today_shown(0), 0, "no bituin yet today")
 	check_eq(HudStats.today_shown(7), 7, "below the goal shows the count")

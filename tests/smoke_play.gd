@@ -1,7 +1,8 @@
 extends SceneTree
 ## Automated play-through of the wired game: start screen -> home island -> Maglayag ->
 ## sail to Isla Bukal -> win Pampang, Palengke (Aling Nena's stall) and the kapitan's contest -> back home -> Mang Ambo
-## builds the boat -> sail past the buoys to Isla Loro. Uses its own profile and log
+## builds the boat -> sail past the buoys to Isla Loro -> win Takbo (the messenger's run)
+## and Isla Loro's Paligsahan (the run in full mist). Uses its own profile and log
 ## files, never the learners' ones. Run from the project folder:
 ##   godot --headless --path . -s res://tests/smoke_play.gd
 
@@ -206,13 +207,7 @@ func _run() -> void:
 	sea._hud.talk_panel._answer(true)
 	await _frames(2)
 	check(_is(_main.screen(), "island_screen") and _main.screen().area_id == "daw_raw", "docked at Isla Loro")
-	_main.screen().station_chosen.emit("takbo")
-	await _frames(2)
-	var takbo: Node = _main.screen()
-	var shown: Dictionary = takbo.current_round()
-	var result: Dictionary = takbo.choose("x")
-	check(not result.correct and not result.feedback.hint.is_empty(), "running feedback")
-	takbo.choose(shown.answer)
+	await _play_isla_loro(store)
 
 	var saved := FileAccess.get_file_as_string("user://smoke_profiles.json")
 	check(saved.contains("\"boat\": true"), "boat saved")
@@ -221,6 +216,73 @@ func _run() -> void:
 		printerr("FAIL " + failure)
 	quit(0 if _failures.is_empty() else 1)
 
+
+## Isla Loro (GDD 7.2): Takbo with a wrong move then the right one, played to its pass;
+## the hub's Laot placeholder; the Paligsahan in full mist played to the medal.
+func _play_isla_loro(store: Node) -> void:
+	var hub: Node = _main.screen()
+	var soon := false
+	for b in hub.find_children("*", "Button", true, false):
+		soon = soon or (b as Button).text.begins_with("Laot")
+	check(soon, "Isla Loro's hub shows Laot (coming soon)")
+	hub.station_chosen.emit("takbo")
+	await _frames(2)
+	var takbo: Node = _main.screen()
+	check(_is(takbo, "running_screen"), "Takbo opens the 3D run")
+	takbo.instant = true
+	var shown: Dictionary = takbo.current_round()
+	check(not shown.is_empty() and takbo.answer_words().size() == 2, "a gate with RAGASA and DAPA")
+	for button: Button in takbo.move_buttons().values():
+		check(button.visible and button.icon != null, "Takbo: move button with icon and word")
+	check(takbo.gate_z() < takbo.child_z(), "the gate stands ahead of the child")
+	await _frames(10)
+	check(takbo.child_z() > takbo.gate_z() + takbo.STOP_GAP - 0.01, "the child never runs into the gate without a move")
+	takbo.arrive()
+	check_eq(takbo.state, takbo.State.WAITING, "the child jogs in place at the gate")
+	var wrong: String = RuleEngine.decide(shown.word_before, shown.pair).other
+	var result: Dictionary = takbo.choose(wrong)
+	check(not result.correct and not result.feedback.hint.is_empty(), "running feedback")
+	check(takbo.obstacle_shown() and takbo.mist() == 0.0, "after a miss the mist lifts and the stream or log shows")
+	check_eq(takbo.state, takbo.State.WAITING, "a miss ends nothing: the child stepped back and waits")
+	check(is_equal_approx(takbo.child_z(), takbo.gate_z() + takbo.STOP_GAP), "stepped back to before the gate")
+	check(takbo.word_glows(), "the ending glows on the retry")
+	var passed_gate: float = takbo.gate_z()
+	var right: Dictionary = takbo.choose(shown.answer)
+	check(right.correct and takbo.child_z() < passed_gate, "the right move gets the child past the gate")
+	check(takbo.gate_z() < takbo.child_z(), "the next gate stands ahead")
+	check(takbo._sentence.visible and takbo._sentence.text.contains(shown.answer), "the news is shown with the right word")
+	var gates := 1
+	while takbo.state != takbo.State.DONE and gates < 40:
+		shown = takbo.current_round()
+		takbo.choose(shown.answer)
+		gates += 1
+	check(store.current.areas.daw_raw.stations.takbo.passed, "Takbo passed at 8 of the last 10 (%d gates)" % gates)
+	takbo.next()
+	await _frames(2)
+	check(_is(_main.screen(), "island_screen"), "Susunod goes back to Isla Loro's hub")
+
+	_main.screen().station_chosen.emit("paligsahan")
+	await _frames(2)
+	var contest: Node = _main.screen()
+	check(_is(contest, "run_contest_screen"), "Isla Loro's Paligsahan opens the run in full mist")
+	contest.instant = true
+	shown = contest.current_round()
+	check_eq(int(shown.help_level), 0, "no help in the contest")
+	check(not contest.obstacle_shown() and contest.mist() > 0.0 and not contest.word_glows(), "full mist: the sign only")
+	check_eq(contest.lamps().size(), 3, "the contest board has three lamps")
+	check(not contest.medal_on_child(), "no Isla Loro medal yet")
+	gates = 0
+	var won := false
+	while not won and gates < 200:
+		shown = contest.current_round()
+		won = contest.choose(shown.answer).area_mastered
+		gates += 1
+	check(won and store.current.areas.daw_raw.mastered, "Isla Loro's medal won (%d gates)" % gates)
+	check(contest.medal_on_child(), "the medal hangs on the child")
+	check_eq(contest._pass_message, Texts.AREA_MASTERED_LAST, "no next island to open yet")
+	contest.next()
+	await _frames(2)
+	check(_is(_main.screen(), "island_screen"), "back to Isla Loro's hub after the medal")
 
 ## Palengke's first fish: a wrong call first, then the way it is meant to be landed.
 ## A fresh fish: IBALIK still works (the move then answers). A fish that is not fresh:
