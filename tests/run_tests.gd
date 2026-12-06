@@ -669,3 +669,26 @@ func test_export_zip() -> void:
 		"test answers never reach the research log")
 	log.free()
 
+
+
+# --- Read-aloud (REQ-106) ---
+
+func test_speech_voice_choice() -> void:
+	var english := {"id": "en-voice", "language": "en_US"}
+	var filipino := {"id": "fil-voice", "language": "fil_PH"}
+	var tagalog := {"id": "tl-voice", "language": "tl"}
+	check_eq(Speech.pick_voice([]), "", "no voices, no Filipino voice")
+	check_eq(Speech.pick_voice([english]), "", "an English voice is never used")
+	check_eq(Speech.pick_voice([english, filipino]), "fil-voice", "Filipino voice found")
+	check_eq(Speech.pick_voice([tagalog, filipino]), "tl-voice", "Tagalog voice found (first match)")
+	check_eq(Speech.pick_voice([{"id": "x", "language": "FIL-PH"}]), "x", "language code is case-insensitive")
+	check_eq(Speech.pick_voice([{"id": "fin", "language": "fi_FI"}, {"id": "til", "language": "tlh"}]), "",
+		"Finnish and other look-alike codes are not Filipino")
+
+
+func test_speech_silent_when_headless() -> void:
+	check(not Speech.is_supported(), "headless runs never speak")
+	check(not Speech.has_voice(), "no voice when headless")
+	check(not Speech.say("Masaya rin ang mga bata sa pista."), "say() does nothing without a voice")
+	check(not Speech.say("   "), "an empty sentence is never spoken")
+	check(bool(ProjectSettings.get_setting("audio/general/text_to_speech", false)), "text-to-speech is on in project settings")

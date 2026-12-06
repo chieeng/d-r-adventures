@@ -170,7 +170,9 @@ func _show_result(result: Dictionary) -> void:
 	_update_progress()
 	if result.correct:
 		_clear_buttons()
-		_word.text = "[center]%s[/center]" % ItemBank.fill(_shown.item, _shown.answer)
+		var sentence := ItemBank.fill(_shown.item, _shown.answer)
+		_word.text = "[center]%s[/center]" % sentence
+		Speech.say(sentence)  # read aloud when the device has a Filipino voice (REQ-106)
 		_cue.text = ""
 		var lines: Array[String] = [Texts.PRACTICE_CAUGHT]
 		if result.rewards.stamp:
