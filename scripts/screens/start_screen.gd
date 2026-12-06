@@ -2,7 +2,9 @@ class_name StartScreen
 extends Control
 ## Start screen (REQ-101, SDD 1.1): buttons for the codes saved on this device, and a
 ## new-player row (code, grade, Simulan). Signs in through Store and emits
-## `started` when a learner is in. The export button (REQ-502) is not built yet.
+## `started` when a learner is in. The researcher's export button (REQ-502, SDD 7.2)
+## sits at the bottom right: it writes the ZIP through AttemptLog and, where the device
+## has a system save dialog, lets the researcher copy it to a chosen place.
 
 signal started
 
@@ -12,6 +14,8 @@ const DEFAULT_GRADE := 4
 var _code: LineEdit
 var _grade: OptionButton
 var _message: Label
+var _exported: Dictionary = {}  ## the last export_all result
+var _export_button: Button
 
 
 func _ready() -> void:
@@ -59,6 +63,62 @@ func _ready() -> void:
 	rows.add_child(line)
 	_message = UiKit.label("", 22, Color(0.7, 0.25, 0.15), true)
 	rows.add_child(_message)
+
+	# For the researcher, not the learner: quiet colour, bottom right corner.
+	var export_button := UiKit.button(Texts.EXPORT_BUTTON, UiKit.BACK_COLOR, 0)
+	export_button.name = "ExportButton"
+	export_button.custom_minimum_size.y = 52
+	export_button.add_theme_font_size_override("font_size", 20)
+	export_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	export_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	export_button.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		export_button.set_offset(side, -16)
+	export_button.pressed.connect(_export)
+	add_child(export_button)
+	_export_button = export_button
+
+
+## Writes the export ZIP, then offers the system save dialog where there is one.
+## The button stays disabled until the dialog closes, so repeated taps make one ZIP.
+func _export() -> void:
+	if _export_button.disabled:
+		return
+	_export_button.disabled = true
+	var result: Dictionary = AttemptLog.export_all(Store.profiles)
+	if not result.ok:
+		_message.text = Texts.EXPORT_FAIL
+		_export_button.disabled = false
+		return
+	_exported = result
+	_show_export_place(ProjectSettings.globalize_path(result.zip))
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
+		_export_button.disabled = false
+		return
+	# Start in Documents, never in the game's own folder (pupil data must not land in the repo).
+	var start_dir := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+	var error := DisplayServer.file_dialog_show(Texts.EXPORT_BUTTON, start_dir, result.name, false,
+		DisplayServer.FILE_DIALOG_MODE_SAVE_FILE, PackedStringArray(["*.zip"]), _on_export_place_chosen)
+	if error != OK:
+		_export_button.disabled = false
+
+
+## Save dialog closed. Copies the ZIP there; cancelling keeps it in user://exports.
+func _on_export_place_chosen(confirmed: bool, paths: PackedStringArray, _filter: int) -> void:
+	_export_button.disabled = false
+	if not confirmed or paths.is_empty():
+		return
+	var target := paths[0]
+	if not target.to_lower().ends_with(".zip"):
+		target += ".zip"
+	if AttemptLog.copy_file(_exported.zip, target):
+		_show_export_place(target)
+	else:
+		_message.text = Texts.EXPORT_FAIL
+
+
+func _show_export_place(place: String) -> void:
+	_message.text = (Texts.EXPORT_DONE % int(_exported.attempts)) + "\n" + (Texts.EXPORT_WHERE % place)
 
 
 func _on_go() -> void:

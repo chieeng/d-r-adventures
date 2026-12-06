@@ -1,8 +1,10 @@
 extends Node
 ## Research log (REQ-501, SDD 7.1). Autoload "AttemptLog". Appends one row per answer
 ## to attempts.csv and one row per sign-in to sessions.csv in user://logs. Time per
-## answer is logged only, never shown. Tests set `logs_dir` to their own folder so
-## test rows never mix with research data. Export (REQ-502) comes later.
+## answer is logged only, never shown. Tests set `logs_dir` and `exports_dir` to their
+## own folders so test rows never mix with research data.
+## Export (REQ-502, SDD 7.2): export_all packs attempts.csv, sessions.csv and summary.csv
+## (Stats) into one ZIP in user://exports, with no network; copy_file copies it out.
 
 const ATTEMPT_COLUMNS: Array[String] = [
 	"learner_code", "grade", "timestamp", "session_id", "area", "station", "task",
@@ -13,8 +15,11 @@ const ATTEMPT_COLUMNS: Array[String] = [
 const SESSION_COLUMNS: Array[String] = ["learner_code", "grade", "session_id", "started_at", "session_number"]
 const ATTEMPTS_FILE := "attempts.csv"
 const SESSIONS_FILE := "sessions.csv"
+const SUMMARY_FILE := "summary.csv"
+const EXPORT_PREFIX := "dr-adventure-tala"
 
 var logs_dir := "user://logs"
+var exports_dir := "user://exports"
 var session_id := ""
 
 
@@ -57,6 +62,53 @@ func read_csv(file_name: String) -> Array[Dictionary]:
 			row[header[i]] = line[i]
 		rows.append(row)
 	return rows
+
+
+## Writes one ZIP with attempts.csv, sessions.csv and summary.csv into `exports_dir`.
+## `profiles` is Store.profiles (for progress per island). Returns
+## {ok, zip: full path, name: file name, attempts: number of answers}.
+func export_all(profiles: Dictionary) -> Dictionary:
+	var attempts := read_csv(ATTEMPTS_FILE)
+	var sessions := read_csv(SESSIONS_FILE)
+	var summary := Stats.to_csv(Stats.summarize(attempts, sessions, profiles))
+	var stamp := Time.get_datetime_string_from_system(false, false).replace(":", "").replace("T", "-")
+	var zip_name := "%s-%s.zip" % [EXPORT_PREFIX, stamp]
+	var result := {"ok": false, "zip": exports_dir.path_join(zip_name), "name": zip_name, "attempts": attempts.size()}
+	DirAccess.make_dir_recursive_absolute(exports_dir)
+	var zip := ZIPPacker.new()
+	if zip.open(result.zip) != OK:
+		push_warning("AttemptLog: cannot write %s" % result.zip)
+		return result
+	var files := {
+		ATTEMPTS_FILE: _log_bytes(ATTEMPTS_FILE, ATTEMPT_COLUMNS),
+		SESSIONS_FILE: _log_bytes(SESSIONS_FILE, SESSION_COLUMNS),
+		SUMMARY_FILE: summary.to_utf8_buffer(),
+	}
+	var ok := true
+	for file_name in files:
+		ok = ok and zip.start_file(file_name) == OK
+		ok = ok and zip.write_file(files[file_name]) == OK
+		ok = ok and zip.close_file() == OK
+	ok = zip.close() == OK and ok
+	result.ok = ok
+	return result
+
+
+## Copies a file (the export ZIP) to `to_path`, e.g. the place picked in the system
+## save dialog. Returns true on success.
+func copy_file(from_path: String, to_path: String) -> bool:
+	var error := DirAccess.copy_absolute(ProjectSettings.globalize_path(from_path), to_path)
+	if error != OK:
+		push_warning("AttemptLog: cannot copy to %s (%s)" % [to_path, error_string(error)])
+	return error == OK
+
+
+## A log file's bytes as written, or just its header when nothing is logged yet.
+func _log_bytes(file_name: String, columns: Array[String]) -> PackedByteArray:
+	var path := logs_dir.path_join(file_name)
+	if FileAccess.file_exists(path):
+		return FileAccess.get_file_as_bytes(path)
+	return (",".join(PackedStringArray(columns)) + "\n").to_utf8_buffer()
 
 
 func _append(file_name: String, columns: Array[String], values: Array) -> void:

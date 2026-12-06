@@ -545,3 +545,127 @@ func test_coins_and_boat() -> void:
 	check(Boat.has_boat(profile) and Boat.can_reach(profile, 1), "boat reaches Isla Loro")
 	check(not Boat.upgrade(profile), "only one boat")
 	check_eq(profile.coins, 10, "no second charge")
+
+
+# --- Research summary and export (REQ-502) ---
+
+## One attempts.csv row as AttemptLog.read_csv gives it (every value a String).
+func _attempt(code: String, area: String, task: String, pair: String, context: String,
+		correct: bool, first := true, counted := true, review := false) -> Dictionary:
+	return {
+		"learner_code": code, "area": area, "task": task, "pair": pair, "context": context,
+		"correct": str(correct).to_lower(), "first_attempt": str(first).to_lower(),
+		"counted_for_gate": str(counted).to_lower(), "is_review": str(review).to_lower(),
+	}
+
+
+func _summary_row(rows: Array, code: String, metric: String, key: String) -> Dictionary:
+	for row: Dictionary in rows:
+		if row.learner_code == code and row.metric == metric and row.key == key:
+			return row
+	return {}
+
+
+func test_stats_summary() -> void:
+	var attempts: Array = []
+	# ANA-04 on Isla Bukal: 15 counted vowel first attempts, 12 right (passes 12 of 15).
+	for i in 15:
+		attempts.append(_attempt("ANA-04", "din_rin", "build", "din_rin", "vowel", i >= 3))
+	# A retry (not a first attempt) is never counted.
+	attempts.append(_attempt("ANA-04", "din_rin", "build", "din_rin", "vowel", true, false, false))
+	# Consonant: 2 first attempts, 1 right, one of them at full help (not counted for the gate).
+	attempts.append(_attempt("ANA-04", "din_rin", "repair", "din_rin", "consonant", true, true, false))
+	attempts.append(_attempt("ANA-04", "din_rin", "repair", "din_rin", "consonant", false))
+	# Isla Loro: a review sentence of din/rin and one daw/raw sentence.
+	attempts.append(_attempt("ANA-04", "daw_raw", "run", "din_rin", "vowel", true, true, true, true))
+	attempts.append(_attempt("ANA-04", "daw_raw", "run", "daw_raw", "wy", true))
+	attempts.append(_attempt("BEN-05", "din_rin", "build", "din_rin", "vowel", false))
+	var sessions: Array = [
+		{"learner_code": "ANA-04"}, {"learner_code": "ANA-04"}, {"learner_code": "BEN-05"}]
+	var profile := Profile.create("ANA-04", 4, _areas())
+	profile.areas.din_rin.mastered = true
+	profile.areas.din_rin.stations.pampang.passed = true
+	profile.areas.din_rin.stations.palengke.passed = true
+	var rows := Stats.summarize(attempts, sessions, {"ANA-04": profile, "CARL-6": Profile.create("CARL-6", 6, _areas())})
+
+	check_eq(rows[0].learner_code, "ANA-04", "learners sorted by code")
+	check(not _summary_row(rows, "CARL-6", Stats.SESSIONS_PLAYED, "").is_empty(), "learner with a profile but no answers is listed")
+	check_eq(_summary_row(rows, "ANA-04", Stats.SESSIONS_PLAYED, "").n, "2", "sessions played")
+	check_eq(_summary_row(rows, "BEN-05", Stats.SESSIONS_PLAYED, "").n, "1", "sessions of another learner")
+
+	var by_pair := _summary_row(rows, "ANA-04", Stats.BY_PAIR, "din_rin")
+	check_eq([by_pair.n, by_pair.n_correct, by_pair.accuracy], ["18", "14", "0.778"], "first attempts per pair (retry left out)")
+	var by_context := _summary_row(rows, "ANA-04", Stats.BY_CONTEXT, "vowel")
+	check_eq([by_context.n, by_context.n_correct], ["16", "13"], "first attempts per context")
+	var by_task := _summary_row(rows, "ANA-04", Stats.BY_TASK, "repair")
+	check_eq([by_task.n, by_task.n_correct, by_task.accuracy], ["2", "1", "0.500"], "first attempts per station type")
+	check_eq(_summary_row(rows, "ANA-04", Stats.BY_TASK, "run").n, "2", "running station counted")
+
+	var all_vowel := _summary_row(rows, "ANA-04", Stats.LAST15_ALL, "vowel")
+	check_eq([all_vowel.n, all_vowel.n_correct, all_vowel.passed], ["15", "13", "true"], "last 15 of all first attempts (review included)")
+	var gate_vowel := _summary_row(rows, "ANA-04", Stats.LAST15_GATE, "din_rin/vowel")
+	check_eq([gate_vowel.n, gate_vowel.n_correct, gate_vowel.passed], ["15", "12", "true"], "gate window: 12 of 15 passes")
+	check(_summary_row(rows, "ANA-04", Stats.LAST15_GATE, "daw_raw/vowel").is_empty(), "review sentence not in the gate window")
+	var gate_consonant := _summary_row(rows, "ANA-04", Stats.LAST15_GATE, "din_rin/consonant")
+	check_eq([gate_consonant.n, gate_consonant.n_correct, gate_consonant.passed], ["1", "0", "false"], "full-help answer not counted; short window does not pass")
+	check_eq(_summary_row(rows, "ANA-04", Stats.LAST15_ALL, "consonant").n, "2", "all first attempts include full help")
+
+	var bukal := _summary_row(rows, "ANA-04", Stats.AREA_PROGRESS, "din_rin")
+	check_eq([bukal.n, bukal.n_correct, bukal.passed], ["3", "2", "true"], "progress on Isla Bukal")
+	check_eq(_summary_row(rows, "ANA-04", Stats.AREA_PROGRESS, "daw_raw").passed, "false", "Isla Loro not won")
+	check(_summary_row(rows, "BEN-05", Stats.AREA_PROGRESS, "din_rin").is_empty(), "no progress rows without a profile")
+
+	var csv := Stats.to_csv(rows)
+	check(csv.begins_with("learner_code,metric,key,n,n_correct,accuracy,passed\n"), "summary.csv header")
+	check_eq(csv.count("\n"), rows.size() + 1, "one line per row")
+	check_eq(Stats._csv_line(["a,b", "say \"hi\""]), "\"a,b\",\"say \"\"hi\"\"\"", "CSV quoting")
+	check(Stats.summarize([], [], {}).is_empty(), "nothing logged, nothing summarised")
+
+
+func test_export_zip() -> void:
+	var logs := "user://test_export_logs"
+	var exports := "user://test_exports"
+	for dir_path in [logs, exports]:
+		DirAccess.make_dir_recursive_absolute(dir_path)
+		for file_name in DirAccess.get_files_at(dir_path):
+			DirAccess.remove_absolute(dir_path.path_join(file_name))
+	var log: Node = load("res://scripts/autoload/attempt_log.gd").new()
+	log.logs_dir = logs
+	log.exports_dir = exports
+
+	var empty: Dictionary = log.export_all({})
+	check(empty.ok, "export works before anything is logged")
+	check_eq(empty.attempts, 0, "no answers yet")
+
+	var profile := Profile.create("ANA-04", 4, _areas())
+	profile.sessions = 1
+	log.start_session(profile)
+	var trainer := _trainer("pampang", profile)
+	for i in 3:
+		var shown := trainer.next_round()
+		log.log_attempt(profile, trainer.submit(shown.answer), 1200)
+	var result: Dictionary = log.export_all({"ANA-04": profile})
+	check(result.ok, "export ok")
+	check_eq(result.attempts, 3, "number of answers for the message")
+	check(result.zip.begins_with(exports), "ZIP written to the exports folder")
+	check(result.name.ends_with(".zip"), "ZIP file name")
+
+	var zip := ZIPReader.new()
+	check_eq(zip.open(result.zip), OK, "ZIP opens")
+	var files := Array(zip.get_files())
+	files.sort()
+	check_eq(files, ["attempts.csv", "sessions.csv", "summary.csv"], "three CSV files in the ZIP")
+	var attempts_text := zip.read_file("attempts.csv").get_string_from_utf8()
+	check_eq(attempts_text.strip_edges().split("\n").size(), 4, "header and 3 answers")
+	var summary_text := zip.read_file("summary.csv").get_string_from_utf8()
+	check(summary_text.contains("ANA-04,first_attempt_by_pair,din_rin,3,3,1.000,"), "summary inside the ZIP")
+	check(summary_text.contains("ANA-04,sessions_played,,1,,,"), "sessions inside the summary")
+	zip.close()
+
+	var copy_path := OS.get_user_data_dir().path_join("test_exports/copied.zip")
+	check(log.copy_file(result.zip, copy_path), "copy to the chosen place")
+	check(FileAccess.file_exists(copy_path), "copy exists")
+	check(not FileAccess.file_exists("user://logs/attempts.csv") or not FileAccess.get_file_as_string("user://logs/attempts.csv").contains(log.session_id),
+		"test answers never reach the research log")
+	log.free()
+
