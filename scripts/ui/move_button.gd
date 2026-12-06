@@ -1,6 +1,6 @@
 class_name MoveButton
 extends RefCounted
-## The big "move" buttons of the fishing game (REQ-510): a large tap target with
+## The big "move" buttons of the fishing and running games (REQ-510): a large tap target with
 ## the move's picture on top and its word below. From the old build.
 ## Each move always has the same colour and picture, so colour never gives the answer
 ## away: ROLYO (the r form) is blue with a reel, DAGIT (the d form) orange with a hook.
@@ -11,6 +11,10 @@ const ICONS := {
 	Texts.GAME_FISHING: {
 		"r": preload("res://assets/art/icon_rolyo.svg"),
 		"d": preload("res://assets/art/icon_dagit.svg"),
+	},
+	Texts.GAME_RUNNING: {
+		"r": preload("res://assets/art/icon_ragasa.svg"),
+		"d": preload("res://assets/art/icon_dapa.svg"),
 	},
 }
 const SIZE := Vector2(250, 150)

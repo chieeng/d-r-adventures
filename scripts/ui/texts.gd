@@ -49,6 +49,8 @@ const NEW_DECORATION := "Bago sa isla mo: {d}"  # [New on your island: {d}]
 const STATION_PASSED := "Galing! Bukas na ang susunod na lugar."  # [Great! The next place is open.]
 const AREA_MASTERED := "Nanalo ka sa paligsahan! Bukas na ang susunod na isla."
 	# [You won the contest! The next island is open.]
+## The contest of the last island built so far (no next island to open yet).
+const AREA_MASTERED_LAST := "Nanalo ka sa paligsahan!"  # [You won the contest!]
 const STATION_LOCKED := "Tapusin muna ang naunang lugar."  # [Finish the earlier place first.]
 const CODE_TOO_SHORT := "Maikli ang code. Gumamit ng 2 hanggang 10 titik o numero."
 	# [The code is short. Use 2 to 10 letters or numbers.]
@@ -157,6 +159,22 @@ const CONTEST_LAMP_JUST_LIT := "Nagliwanag ang ilaw ng %s!"  # [The %s lamp lit 
 const CONTEST_MEDAL := "Iyo na ang medalya ng %s!"  # [The %s medal is yours!]
 const CONTEST_SEE_AMBO := "Ipakita ito kay Mang Ambo para sa bangka mo."
 	# [Show it to Mang Ambo for your boat.]
+
+
+# --- Isla Loro: Takbo, the messenger's run, and its Paligsahan (REQ-106, REQ-108; teacher check) ---
+const RUN_START := "Ikaw ang mensahero! Basahin ang karatula, saka pumili: RAGASA o DAPA."
+	# [You are the messenger! Read the sign, then choose: RAGASA or DAPA.]
+const RUN_LANES := "Mag-swipe pakaliwa o pakanan para lumipat ng daan."
+	# [Swipe left or right to change lanes.]
+const RUN_PASSED := "Nakalusot ka!"  # [You got through!]
+const RUN_COCONUTS := "Niyog: %d"  # [Coconuts: %d]
+const RUN_CONTEST_WELCOME := "Makapal ang ulap dito. Basahin ang karatula! Sindihan ang tatlong ilaw para sa medalya."
+	# [The mist is thick here. Read the sign! Light the three lamps for the medal.]
+const RUN_CONTEST_ALREADY_WON := "Nasa iyo na ang medalya! Puwede ka pang tumakbo rito."
+	# [You already have the medal! You can still run here.]
+## Laot (GDD §7.3, the three-word choice) waits for the adviser's decision.
+const LAOT_SOON := "Malapit na ang Laot!"  # [Laot is coming soon!]
+const HUB_SOON := "Malapit na"  # [Coming soon]
 
 
 ## Game-terms hint for the 1st miss.
