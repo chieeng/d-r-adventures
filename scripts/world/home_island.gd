@@ -6,10 +6,17 @@ extends Node3D
 signal talk_chosen(talk_id: String)
 
 const HINT_WALK := "Gamitin ang joystick para maglakad."  # [Use the joystick to walk.]
+## The walk hint is only for a new player: it shows on their first session until the
+## child has walked this many seconds, then it is saved in the profile as seen.
+const WALK_TO_LEARN := 1.5
+const SEEN_WALK := "walk"  ## entry in profile.seen_hints
 ## Camera distance from the child along its view direction.
 const CAMERA_DISTANCE := 18.0
 
 var _open_spot: TalkSpot  ## the spot the child is standing at (talk open or set aside)
+var _walk_hint_showing := false
+var _walked := 0.0
+var _last_position := Vector3.ZERO
 
 @onready var _player: Node3D = $Player
 @onready var _camera: Camera3D = $Camera
@@ -26,12 +33,17 @@ func _ready() -> void:
 	_hud.joystick.changed.connect(func(direction: Vector2) -> void:
 		_player.joystick_direction = direction)
 	_hud.talk_panel.answered.connect(_on_answered)
-	_hud.show_hint(HINT_WALK)
+	if _is_new_player():
+		_hud.show_hint(HINT_WALK)
+		_walk_hint_showing = true
+	_last_position = _player.global_position
 	_camera.global_position = _camera_target()
 
 
 func _process(delta: float) -> void:
 	_camera.global_position = _camera.global_position.lerp(_camera_target(), 1.0 - exp(-5.0 * delta))
+	if _walk_hint_showing:
+		_learn_walking(delta)
 	var spot := _nearest_spot()
 	if spot != _open_spot:
 		_open_spot = spot
@@ -43,7 +55,34 @@ func _process(delta: float) -> void:
 
 ## Shows a line in the hint bar (also used by main.gd for screens not built yet).
 func show_hint(text: String) -> void:
+	_walk_hint_showing = false
 	_hud.show_hint(text)
+
+
+## True for a learner on their first session who has not yet learned to walk.
+func _is_new_player() -> bool:
+	var store := get_node_or_null("/root/Store")
+	if store == null or not store.is_signed_in():
+		return true  # scene run on its own (F6): keep the hint
+	var profile: Dictionary = store.current
+	return int(profile.get("sessions", 0)) <= 1 and not SEEN_WALK in profile.get("seen_hints", [])
+
+
+## Once the child has walked for WALK_TO_LEARN seconds, hides the hint for good.
+func _learn_walking(delta: float) -> void:
+	if _player.global_position.distance_to(_last_position) > 0.001:
+		_walked += delta
+	_last_position = _player.global_position
+	if _walked < WALK_TO_LEARN:
+		return
+	_walk_hint_showing = false
+	_hud.show_hint("")
+	var store := get_node_or_null("/root/Store")
+	if store and store.is_signed_in():
+		var seen: Array = store.current.get("seen_hints", [])
+		seen.append(SEEN_WALK)
+		store.current.seen_hints = seen
+		store.save()
 
 
 func _camera_target() -> Vector3:
