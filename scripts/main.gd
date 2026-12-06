@@ -8,6 +8,8 @@ const HOME_ISLAND := preload("res://scenes/world/home_island.tscn")
 const PAMPANG := preload("res://scenes/world/pampang.tscn")
 const PALENGKE := preload("res://scenes/world/palengke.tscn")
 const PALIGSAHAN := preload("res://scenes/world/paligsahan.tscn")
+const TAKBO := preload("res://scenes/world/takbo.tscn")
+const TAKBO_PALIGSAHAN := preload("res://scenes/world/takbo_paligsahan.tscn")
 
 var _screen: Node  ## the screen being shown
 var _home: Node    ## the home island while it is the screen, else null
@@ -68,8 +70,9 @@ func show_island(area_id: String, message: String = "") -> void:
 
 ## Pampang (practice by a move in the fishing game) opens the 3D fishing scene,
 ## Palengke (proofreading in the fishing game) Aling Nena's market stall and
-## Paligsahan (the contest in the fishing game) the kapitan's contest; every other
-## station still uses the 2D StationScreen until its own scene exists.
+## Paligsahan (the contest in the fishing game) the kapitan's contest. On Isla Loro,
+## Takbo (practice in the running game) opens the messenger's run and its Paligsahan
+## the run in full mist. Any other station still uses the 2D StationScreen.
 func show_station(station_id: String, area_id: String) -> void:
 	var station: Node
 	if FishLook.handles(Store.area(area_id), station_id):
@@ -78,6 +81,10 @@ func show_station(station_id: String, area_id: String) -> void:
 		station = PALENGKE.instantiate()
 	elif ContestLook.handles(Store.area(area_id), station_id):
 		station = PALIGSAHAN.instantiate()
+	elif RunLook.handles_practice(Store.area(area_id), station_id):
+		station = TAKBO.instantiate()
+	elif RunLook.handles_contest(Store.area(area_id), station_id):
+		station = TAKBO_PALIGSAHAN.instantiate()
 	else:
 		station = StationScreen.new()
 	station.area_id = area_id

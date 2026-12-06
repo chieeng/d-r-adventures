@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/world/takbo.tscn" id="1_takbo"]
+[ext_resource type="Script" path="res://scripts/screens/run_contest_screen.gd" id="2_script"]
+
+[node name="TakboPaligsahan" instance=ExtResource("1_takbo")]
+script = ExtResource("2_script")
