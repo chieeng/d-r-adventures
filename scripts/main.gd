@@ -6,6 +6,7 @@ extends Node
 
 const HOME_ISLAND := preload("res://scenes/world/home_island.tscn")
 const PAMPANG := preload("res://scenes/world/pampang.tscn")
+const PALENGKE := preload("res://scenes/world/palengke.tscn")
 
 var _screen: Node  ## the screen being shown
 var _home: Node    ## the home island while it is the screen, else null
@@ -63,12 +64,15 @@ func show_island(area_id: String, message: String = "") -> void:
 	hub.show_message(message)
 
 
-## Pampang (practice by a move in the fishing game) opens the 3D fishing scene; every
-## other station still uses the 2D StationScreen until its own scene exists.
+## Pampang (practice by a move in the fishing game) opens the 3D fishing scene and
+## Palengke (proofreading in the fishing game) Aling Nena's market stall; every other
+## station still uses the 2D StationScreen until its own scene exists.
 func show_station(station_id: String, area_id: String) -> void:
 	var station: Node
 	if FishLook.handles(Store.area(area_id), station_id):
 		station = PAMPANG.instantiate()
+	elif MarketLook.handles(Store.area(area_id), station_id):
+		station = PALENGKE.instantiate()
 	else:
 		station = StationScreen.new()
 	station.area_id = area_id

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Automated play-through of the wired game: start screen -> home island -> Maglayag ->
-## sail to Isla Bukal -> win Pampang, Palengke and the contest -> back home -> Mang Ambo
+## sail to Isla Bukal -> win Pampang, Palengke (Aling Nena's stall) and the contest -> back home -> Mang Ambo
 ## builds the boat -> sail past the buoys to Isla Loro. Uses its own profile and log
 ## files, never the learners' ones. Run from the project folder:
 ##   godot --headless --path . -s res://tests/smoke_play.gd
@@ -80,8 +80,12 @@ func _run() -> void:
 		# Pampang is the 3D fishing scene (cast first, then a move); the others are 2D.
 		# The fish only comes up at the bite, so it is recorded after the move.
 		var fishing := _is(station, "fishing_screen")
+		var market := _is(station, "palengke_screen")
 		check(fishing == (station_id == "pampang"), station_id + " opens the right scene")
+		check(market == (station_id == "palengke"), station_id + " opens the right scene (market)")
 		var fish_seen := {}
+		if market:
+			await _check_market_first_fish(station)
 		if fishing:
 			check(station.cast(), "Pampang: the cast works")
 			var first: Dictionary = station.current_round()
@@ -93,7 +97,25 @@ func _run() -> void:
 			station.choose(first.answer)
 			station.next()
 		var rounds := 0
+		var kept := 0
+		var thrown := 0
 		while station._pass_message.is_empty() and rounds < 300:
+			if market:
+				# Aling Nena's fish: SARIWA when its form is right, else IBALIK and a move.
+				var offered: Dictionary = station.current_round()
+				if offered.shown_form == offered.answer:
+					check(station.keep().correct, "Palengke: SARIWA keeps a fresh fish")
+					kept += 1
+				else:
+					check(station.throw_back(), "Palengke: IBALIK throws the fish back")
+					check(station.choose(offered.answer).correct, "Palengke: the move lands it")
+					thrown += 1
+				if station._pass_message.is_empty():
+					station.next()
+				rounds += 1
+				if rounds % 20 == 0:
+					await _frames(1)
+				continue
 			if fishing:
 				station.cast()
 			var shown: Dictionary = station.current_round()
@@ -115,6 +137,9 @@ func _run() -> void:
 		if fishing:
 			check(fish_seen.has("fish_plain"), "Pampang: help fades to the plain fish")
 			check(fish_seen.has("fish_open") or fish_seen.has("fish_shut"), "Pampang: a tail fish under full help")
+			station.next()
+		elif market:
+			check(kept > 0 and thrown > 0, "Palengke: both SARIWA and IBALIK were played (%d, %d)" % [kept, thrown])
 			station.next()
 		else:
 			station._on_next()
@@ -163,6 +188,37 @@ func _run() -> void:
 	for failure in _failures:
 		printerr("FAIL " + failure)
 	quit(0 if _failures.is_empty() else 1)
+
+
+## Palengke's first fish: a wrong call first, then the way it is meant to be landed.
+## A fresh fish: IBALIK still works (the move then answers). A fish that is not fresh:
+## SARIWA is a miss with "Hindi pa sariwa!", SARIWA goes away and IBALIK is left.
+func _check_market_first_fish(station: Node) -> void:
+	var shown: Dictionary = station.current_round()
+	check(station.on_stall() and not shown.is_empty(), "Palengke: a fish waits on the stall")
+	check(not shown.shown_form.is_empty(), "Palengke: the fish shows a form")
+	check(int(shown.help_level) <= 1, "Palengke: help capped at 1")
+	check(station.cast() == false, "Palengke: no casting at the market")
+	for button: Button in station.market_buttons().values():
+		check(button.visible and button.icon != null and not button.text.is_empty(), "Palengke: SARIWA/IBALIK with icon and word")
+	check(station.choose(shown.answer).is_empty(), "Palengke: no move while the fish is on the stall")
+	if shown.shown_form != shown.answer:
+		var missed: Dictionary = station.keep()
+		check(not missed.correct and missed.shown_form == shown.shown_form, "Palengke: SARIWA on a stale fish is a miss")
+		check(station._feedback.text.begins_with(Texts.PRACTICE_NOT_FRESH), "Palengke: 'Hindi pa sariwa!' shown")
+		check(not station.market_buttons().keep.visible and station.market_buttons().throw.visible, "Palengke: only IBALIK is left")
+	check(station.throw_back(), "Palengke: IBALIK works")
+	check(not station.on_stall(), "Palengke: the fish left the stall")
+	await create_timer(1.6).timeout  # the throw, the rod swing and the bite
+	check(station.fish_shown() == "fish_plain", "Palengke: the plain fish bites again")
+	for button: Button in station.move_buttons().values():
+		check(button.visible and button.icon != null, "Palengke: ROLYO/DAGIT come up after IBALIK")
+	check(station.word_glows() == (int(station._help_shown) >= 1), "Palengke: the ending glows at help 1")
+	var landed: Dictionary = station.choose(shown.answer)
+	check(landed.correct, "Palengke: the move lands the thrown-back fish")
+	station.next()
+	await _frames(2)
+	check(station.on_stall(), "Palengke: Susunod brings a new fish to the stall")
 
 
 func _is(node: Object, script_name: String) -> bool:

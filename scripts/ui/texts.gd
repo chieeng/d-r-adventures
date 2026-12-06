@@ -126,6 +126,13 @@ const MOVES := {
 	GAME_RUNNING: {"r": "RAGASA", "d": "DAPA"},
 }
 
+# --- Palengke: Aling Nena's market stall, proofreading (REQ-107; teacher check) ---
+const MARKET_ASK := "Sariwa ba ang isdang ito? Basahin ang sinasabi niya."
+	# [Is this fish fresh? Read what it says.]
+const MARKET_FRESH := "Sariwa nga! Sa bilao na siya."  # [Fresh indeed! Into the tray it goes.]
+const MARKET_THROWN := "Ibinalik sa dagat. Hulihin ulit gamit ang ROLYO o DAGIT!"
+	# [Thrown back into the sea. Catch it again with ROLYO or DAGIT!]
+
 
 ## Game-terms hint for the 1st miss.
 static func hint(game: String, context: String, ending: String) -> String:

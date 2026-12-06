@@ -1,0 +1,118 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/world/pampang.tscn" id="1_pampang"]
+[ext_resource type="Script" path="res://scripts/screens/palengke_screen.gd" id="2_script"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/person.tscn" id="3_person"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/blob_shadow.tscn" id="4_shadow"]
+
+[sub_resource type="StandardMaterial3D" id="Material_bamboo"]
+albedo_color = Color(0.8, 0.63, 0.36, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Material_post"]
+albedo_color = Color(0.55, 0.38, 0.2, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Material_awning"]
+albedo_color = Color(0.86, 0.3, 0.26, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Material_awning_stripe"]
+albedo_color = Color(0.98, 0.94, 0.84, 1)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Material_tray"]
+albedo_color = Color(0.9, 0.74, 0.45, 1)
+roughness = 1.0
+
+[sub_resource type="BoxMesh" id="BoxMesh_top"]
+size = Vector3(2.6, 0.14, 1.2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_leg"]
+size = Vector3(0.14, 0.9, 0.14)
+
+[sub_resource type="BoxMesh" id="BoxMesh_post"]
+size = Vector3(0.14, 3.0, 0.14)
+
+[sub_resource type="BoxMesh" id="BoxMesh_awning"]
+size = Vector3(2.9, 0.08, 1.7)
+
+[sub_resource type="BoxMesh" id="BoxMesh_stripe"]
+size = Vector3(0.45, 0.09, 1.71)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_tray"]
+top_radius = 0.5
+bottom_radius = 0.38
+height = 0.14
+radial_segments = 20
+
+[node name="Palengke" instance=ExtResource("1_pampang")]
+script = ExtResource("2_script")
+
+[node name="MangTibo" parent="."]
+visible = false
+
+[node name="Stall" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.4, 1.25, 14.4)
+
+[node name="Top" type="MeshInstance3D" parent="Stall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+mesh = SubResource("BoxMesh_top")
+material_override = SubResource("Material_bamboo")
+
+[node name="Leg1" type="MeshInstance3D" parent="Stall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.15, 0.45, 0.5)
+mesh = SubResource("BoxMesh_leg")
+material_override = SubResource("Material_post")
+
+[node name="Leg2" type="MeshInstance3D" parent="Stall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.15, 0.45, 0.5)
+mesh = SubResource("BoxMesh_leg")
+material_override = SubResource("Material_post")
+
+[node name="Post1" type="MeshInstance3D" parent="Stall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 1.5, -0.52)
+mesh = SubResource("BoxMesh_post")
+material_override = SubResource("Material_post")
+
+[node name="Post2" type="MeshInstance3D" parent="Stall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 1.5, -0.52)
+mesh = SubResource("BoxMesh_post")
+material_override = SubResource("Material_post")
+
+[node name="Awning" type="MeshInstance3D" parent="Stall"]
+transform = Transform3D(1, 0, 0, 0, 0.9659, 0.2588, 0, -0.2588, 0.9659, 0, 2.95, -0.1)
+mesh = SubResource("BoxMesh_awning")
+material_override = SubResource("Material_awning")
+
+[node name="Stripe1" type="MeshInstance3D" parent="Stall/Awning"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.9, 0, 0)
+mesh = SubResource("BoxMesh_stripe")
+material_override = SubResource("Material_awning_stripe")
+
+[node name="Stripe2" type="MeshInstance3D" parent="Stall/Awning"]
+mesh = SubResource("BoxMesh_stripe")
+material_override = SubResource("Material_awning_stripe")
+
+[node name="Stripe3" type="MeshInstance3D" parent="Stall/Awning"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.9, 0, 0)
+mesh = SubResource("BoxMesh_stripe")
+material_override = SubResource("Material_awning_stripe")
+
+[node name="Tray" type="MeshInstance3D" parent="Stall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.75, 1.03, 0.05)
+mesh = SubResource("CylinderMesh_tray")
+material_override = SubResource("Material_tray")
+
+[node name="FishSpot" type="Marker3D" parent="Stall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, 1.2, 0.1)
+
+[node name="TraySpot" type="Marker3D" parent="Stall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.75, 1.18, 0.05)
+
+[node name="BlobShadow" parent="Stall" instance=ExtResource("4_shadow")]
+transform = Transform3D(3.2, 0, 0, 0, 1, 0, 0, 0, 1.8, 0, 0.03, 0)
+
+[node name="AlingNena" parent="." instance=ExtResource("3_person")]
+transform = Transform3D(1.1, 0, 0, 0, 1.1, 0, 0, 0, 1.1, 3.1, 1.25, 13.3)
+shirt_color = Color(0.86, 0.42, 0.62, 1)
