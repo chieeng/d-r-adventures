@@ -18,6 +18,10 @@ const MAX_HELP := {BUILD: 2, RUN: 2, CHOOSE: 1, REPAIR: 1, TEST: 0}
 ## In the contest, a first-attempt miss brings medium help back for the next two items
 ## of that context (REQ-108).
 const TEST_HELP_ITEMS := 2
+## Stations the GDD plans that are not built yet: the island hub shows them greyed out
+## with "Malapit na". They are not in data/areas.json, so they never lock the stations
+## after them. Laot (GDD §7.3, the three-word choice) waits for the adviser's decision.
+const COMING_SOON := {"daw_raw": ["laot"]}
 
 
 static func max_help(type: String) -> int:
