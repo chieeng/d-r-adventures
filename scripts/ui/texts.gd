@@ -91,8 +91,12 @@ const LATER := "Mamaya na"  # [Later]
 const SAIL_HINT := "Gamitin ang joystick para maglayag."  # [Use the joystick to sail.]
 const SAIL_DOCK_ASK := "Narito ka na sa %s. Dadaong ka ba?"  # [You are at %s. Will you dock?]
 const SAIL_DOCK := "Dumaong"  # [Dock]
-const SAIL_BUOYS := "Hindi makalampas ang balsa sa mga boya. Magpagawa ng bangka kay Mang Ambo."
-	# [The raft cannot pass the buoys. Ask Mang Ambo to build a boat.]
+## The raft's north buoys, toward the far islands: only the boat gets past them (GDD §6.4).
+const SAIL_BUOYS := "Malayo pa ang susunod na isla. Magpagawa ng bangka kay Mang Ambo para makarating sa malayong isla."
+	# [The next island is still far. Have Mang Ambo build a boat to reach the faraway island.] (teacher check)
+## Every other buoy (west, east, south, and the boat's outer ring): nothing lies beyond.
+const SAIL_SEA_END := "Hanggang dito na lang ang dagat. Bumalik sa mga isla."
+	# [The sea ends here. Go back to the islands.] (teacher check)
 const SAIL_FIND_DOCK := "Pumunta sa dilaw na bilog sa dulo ng daungan para dumaong."
 	# [Go to the yellow ring at the end of the dock to dock.]
 const SAIL_NO_DOCK := "Wala pang daungan sa islang iyan. Malapit na!"  # [That island has no dock yet. Coming soon!]

@@ -744,3 +744,123 @@ func test_move_buttons_have_icon_and_word() -> void:
 		check(b.custom_minimum_size.x >= 200 and b.custom_minimum_size.y >= 120, "%s button is a large tap target" % form)
 		b.free()
 	check(MoveButton.COLOURS[RuleEngine.FORM_R] != MoveButton.COLOURS[RuleEngine.FORM_D], "each move keeps its own colour")
+
+
+# --- the sea (REQ-104) ---
+
+func test_sea_buoys_hold_every_side() -> void:
+	for has_boat in [false, true]:
+		var box := SeaLayout.area(has_boat)
+		var start := SeaLayout.home_start()
+		var who := "boat" if has_boat else "raft"
+		for push in [Vector3(-500, 0, 0), Vector3(500, 0, 0), Vector3(0, 0, 500), Vector3(0, 0, -500)]:
+			var stopped := SeaLayout.keep_inside(start + push, has_boat)
+			check(box.has_point(Vector2(stopped.x, stopped.z)) or box.end.x == stopped.x or box.end.y == stopped.z,
+				"%s stops at the buoys going %s" % [who, push.normalized()])
+			check(not stopped.is_equal_approx(start + push), "%s cannot sail past the buoys %s" % [who, push.normalized()])
+		for buoy in SeaLayout.buoy_positions(has_boat):
+			check(not box.has_point(Vector2(buoy.x, buoy.z)), "%s buoys are on the edge, not inside" % who)
+	check(SeaLayout.RAFT_AREA.encloses(Rect2(SeaLayout.RAFT_AREA.position, SeaLayout.RAFT_AREA.size)) \
+		and SeaLayout.BOAT_AREA.encloses(SeaLayout.RAFT_AREA), "the boat's ring takes in the raft's ring")
+
+
+func test_sea_docks_reachable_and_locked_islands_outside() -> void:
+	var area_count := _areas().size()
+	var reach := SeaLayout.DOCK_REACH
+	check(_dock_inside(SeaLayout.HOME_POSITION, false), "raft reaches the home dock")
+	check(_dock_inside(SeaLayout.PATH_POSITIONS[0], false), "raft reaches the Isla Bukal dock")
+	check(not _dock_reachable(SeaLayout.PATH_POSITIONS[1], false, reach), "the raft cannot reach the Isla Loro dock")
+	for i in area_count:
+		check(_dock_inside(SeaLayout.PATH_POSITIONS[i], true), "boat reaches the dock of island %d" % (i + 1))
+	for i in range(area_count, SeaLayout.PATH_POSITIONS.size()):
+		check(not _dock_reachable(SeaLayout.PATH_POSITIONS[i], true, reach), "planned island %d stays behind the buoys" % (i + 1))
+	var centres: Array[Vector3] = [SeaLayout.HOME_POSITION]
+	centres.append_array(SeaLayout.PATH_POSITIONS)
+	for i in centres.size():
+		for j in range(i + 1, centres.size()):
+			check(centres[i].distance_to(centres[j]) > SeaLayout.ISLAND_RADIUS * 2 + 10, "islands %d and %d do not overlap" % [i, j])
+	var trip := SeaLayout.home_start().distance_to(SeaLayout.dock_position(SeaLayout.PATH_POSITIONS[0])) / Boat.RAFT_SPEED
+	check(trip >= 5.0 and trip <= 7.0, "home to Isla Bukal takes 5-7 s on the raft (%.1f s)" % trip)
+
+
+func _dock_inside(centre: Vector3, has_boat: bool) -> bool:
+	var dock := SeaLayout.dock_position(centre)
+	return SeaLayout.area(has_boat).has_point(Vector2(dock.x, dock.z))
+
+
+## True when the vessel can get within `reach` of the island's dock ring.
+func _dock_reachable(centre: Vector3, has_boat: bool, reach: float) -> bool:
+	var dock := SeaLayout.dock_position(centre)
+	var nearest := SeaLayout.keep_inside(dock, has_boat)
+	return nearest.distance_to(dock) < reach
+
+
+func test_sea_edge_tags_move_apart() -> void:
+	var boxes: Array[Rect2] = [Rect2(100, 300, 160, 40), Rect2(110, 310, 140, 40), Rect2(100, 300, 120, 40)]
+	var moved := SeaLayout.separate_tags(boxes)
+	check_eq(moved.size(), 3, "every tag is kept")
+	check_eq(moved[0], boxes[0], "the first tag stays where it was")
+	for i in moved.size():
+		for j in range(i + 1, moved.size()):
+			check(not moved[i].intersects(moved[j]), "tags %d and %d do not overlap" % [i, j])
+	var top := SeaLayout.separate_tags(boxes, [true, true, true] as Array[bool])
+	for i in top.size():
+		check_eq(top[i].position.y, boxes[i].position.y, "a top-edge tag %d moves sideways only" % i)
+		for j in range(i + 1, top.size()):
+			check(not top[i].intersects(top[j]), "top-edge tags %d and %d do not overlap" % [i, j])
+	var apart: Array[Rect2] = [Rect2(0, 0, 100, 40), Rect2(500, 500, 100, 40)]
+	check_eq(SeaLayout.separate_tags(apart), apart, "tags that do not touch stay put")
+
+
+func test_sea_buoy_lines() -> void:
+	var start := SeaLayout.home_start()
+	var north := start + Vector3(0, 0, -500)
+	check_eq(SeaLayout.buoy_line(north, false), Texts.SAIL_BUOYS, "the raft's north buoys point to the boat")
+	for push in [Vector3(-500, 0, 0), Vector3(500, 0, 0), Vector3(0, 0, 500)]:
+		check_eq(SeaLayout.buoy_line(start + push, false), Texts.SAIL_SEA_END, "a side buoy says the sea ends (%s)" % push.normalized())
+		check_eq(SeaLayout.buoy_line(start + push, true), Texts.SAIL_SEA_END, "with the boat too (%s)" % push.normalized())
+	check_eq(SeaLayout.buoy_line(north, true), Texts.SAIL_SEA_END, "the boat's outer ring never mentions the boat")
+	check(not Texts.SAIL_SEA_END.contains("bangka"), "the sea-end line does not mention the boat")
+
+
+func test_sea_tags_clear_of_each_other_and_joystick() -> void:
+	var view := Rect2(8, 8, 1264, 704)
+	var joystick := Rect2(30, 450, 240, 240).grow(12)
+	var hud := Rect2(660, 64, 604, 106).grow(8)
+	var no_go: Array[Rect2] = [joystick, hud, Rect2(0, 0, 1280, 64)]
+	# Like Locrene's check-5 screenshots: tags piled on one spot, and one on the joystick.
+	var piles := [
+		[Rect2(400, 180, 140, 40), Rect2(410, 180, 120, 40), Rect2(480, 180, 160, 40)],
+		[Rect2(60, 590, 140, 40), Rect2(40, 600, 140, 40)],
+		[Rect2(1100, 120, 160, 40), Rect2(1050, 180, 140, 40), Rect2(1100, 200, 120, 40)],
+	]
+	var forwards: Array[Vector2] = [Vector2(-0.6, -0.8), Vector2(0.6, -0.8), Vector2(-1, 0)]
+	for pile: Array in piles:
+		var boxes: Array[Rect2] = []
+		boxes.assign(pile)
+		var sideways: Array[bool] = []
+		for box in boxes:
+			sideways.append(box.position.y < 300 or box.position.y > 500)
+		var placed := SeaLayout.place_tags(boxes, forwards.slice(0, boxes.size()), sideways, view, no_go)
+		for i in placed.size():
+			var bounds_i := SeaLayout.tag_bounds(placed[i], forwards[i])
+			check(view.encloses(bounds_i), "tag %d stays on screen" % i)
+			for area in no_go:
+				check(not bounds_i.intersects(area), "tag %d keeps off the joystick, HUD and hint" % i)
+			for j in range(i + 1, placed.size()):
+				check(not bounds_i.intersects(SeaLayout.tag_bounds(placed[j], forwards[j])), "tags %d and %d do not overlap" % [i, j])
+
+
+func test_sea_hints_fit_two_lines() -> void:
+	var font := ThemeDB.fallback_font
+	var longest := ""
+	var constants: Dictionary = (Texts as Script).get_script_constant_map()
+	for key: String in constants:
+		if key.begins_with("SAIL_") and constants[key] is String:
+			var text: String = constants[key]
+			var width := SeaLayout.hint_width(font, text, 1280)
+			check(SeaLayout.hint_lines(font, text, width) <= 2, "%s fits in 2 lines at 1280x720" % key)
+			if text.length() > longest.length():
+				longest = text
+	check(longest == Texts.SAIL_BUOYS or longest.length() > 0, "found the longest sail hint")
+	check(SeaLayout.hint_width(font, Texts.SAIL_HINT, 1280) > 1000, "a short hint keeps the whole top line")

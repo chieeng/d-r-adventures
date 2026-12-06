@@ -5,9 +5,9 @@ extends SceneTree
 ## files, never the learners' ones. Run from the project folder:
 ##   godot --headless --path . -s res://tests/smoke_play.gd
 
-## Same as SailScreen.BUOY_LINE_Z. Screen class names are not used here because this
-## script compiles before the Store autoload exists.
-const BUOY_LINE_Z := -85.0
+## The north edge of the raft's buoy ring (SeaLayout.RAFT_AREA). Class names that use
+## the Store are not used here because this script compiles before that autoload exists.
+const BUOY_LINE_Z := -50.0
 
 var _failures: Array[String] = []
 var _main: Node
@@ -55,6 +55,17 @@ func _run() -> void:
 	check(_is(sea, "sail_screen"), "Maglayag opens the sea")
 	await _sail_north(sea)
 	check(sea._vessel.position.z >= BUOY_LINE_Z, "raft stops at the buoys")
+	check_eq(sea._hint, Texts.SAIL_BUOYS, "the north buoys point to the boat")
+	var hint: Label = sea._hud.get_node("Hint")
+	await _frames(1)
+	check(hint.get_line_count() <= 2 and hint.get_global_rect().end.x <= hint.get_viewport_rect().size.x,
+		"the north buoy hint wraps on screen (%d lines)" % hint.get_line_count())
+	_check_tags_everywhere(sea)
+	await _check_buoy_sides(sea)
+	_check_tags_apart(sea, "at home")
+	sea._vessel.position = Vector3(36, 0, 30)  # far south-east: Isla Bukal and Isla Loro both off to the north-west
+	await _frames(2)
+	_check_tags_apart(sea, "in the south-east")
 	sea.place_at("din_rin")
 	await _frames(3)
 	check(sea._hud.talk_panel.visible, "docking question at Isla Bukal")
@@ -168,12 +179,69 @@ func check_eq(actual: Variant, expected: Variant, what: String) -> void:
 	check(actual == expected, "%s (got %s, expected %s)" % [what, actual, expected])
 
 
+## West, east and south: the raft's buoys stop it too (REQ-104).
+func _check_buoy_sides(sea: Node) -> void:
+	var sides := {"west": [Vector3(-43, 0, 20), Vector2(-1, 0)], "east": [Vector3(37, 0, 20), Vector2(1, 0)],
+		"south": [Vector3(0, 0, 43), Vector2(0, 1)]}
+	for side: String in sides:
+		sea._vessel.position = sides[side][0]
+		sea._joystick = sides[side][1]
+		await _physics_ticks(90)  # 1.5 s of sailing: far enough to reach the buoys
+		sea._joystick = Vector2.ZERO
+		var at: Vector3 = sea._vessel.position
+		check(at.x >= -46.01 and at.x <= 40.01 and at.z <= 46.01, "raft stops at the %s buoys (%s)" % [side, at])
+		check(sea._at_buoys, "buoy hint on the %s side" % side)
+		await _frames(1)
+		check_eq(sea._hint, Texts.SAIL_SEA_END, "the %s buoys say the sea ends here" % side)
+
+
+## Edge tags over a grid of positions inside both buoy rings, plus Locrene's check-5
+## spots: no tag covers another, the joystick, the HUD box or the hint line.
+func _check_tags_everywhere(sea: Node) -> void:
+	var spots: Array[Vector3] = [Vector3(-46, 0, -26), Vector3(-10, 0, -50), Vector3(0, 0, -50)]
+	for x in range(-46, 51, 8):
+		for z in range(-100, 47, 8):
+			spots.append(Vector3(x, 0, z))
+	var bad := 0
+	var seen := 0
+	for at in spots:
+		sea._vessel.position = at
+		sea._place_camera(1.0)
+		var tags: Array = sea.edge_tags()
+		var no_go: Array = sea.tag_no_go()
+		seen += tags.size()
+		for i in tags.size():
+			for area: Rect2 in no_go:
+				if (tags[i].bounds as Rect2).intersects(area):
+					bad += 1
+					check(false, "tag %s on a control at %s" % [tags[i].text, at])
+			for j in range(i + 1, tags.size()):
+				if (tags[i].bounds as Rect2).intersects(tags[j].bounds):
+					bad += 1
+					check(false, "tags %s and %s overlap at %s" % [tags[i].text, tags[j].text, at])
+	check(seen > spots.size(), "edge tags were shown while checking (%d)" % seen)
+	print("edge tags checked at %d spots (%d tags), %d problems" % [spots.size(), seen, bad])
+
+
+func _check_tags_apart(sea: Node, where: String) -> void:
+	var tags: Array = sea.edge_tags()
+	for i in tags.size():
+		for j in range(i + 1, tags.size()):
+			check(not (tags[i].box as Rect2).intersects(tags[j].box), "edge tags do not overlap %s" % where)
+
+
 ## Starts just south of the buoys and holds the joystick up for a second.
 func _sail_north(sea: Node) -> void:
 	sea._vessel.position = Vector3(0, 0, BUOY_LINE_Z + 3)
 	sea._joystick = Vector2(0, -1)
-	await _frames(60)
+	await _physics_ticks(60)
 	sea._joystick = Vector2.ZERO
+
+
+## Physics steps, not drawn frames: headless drawing runs faster than physics.
+func _physics_ticks(count: int) -> void:
+	for i in count:
+		await physics_frame
 
 
 func _frames(count: int) -> void:
