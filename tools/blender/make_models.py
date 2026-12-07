@@ -28,10 +28,10 @@ from mathutils import Euler, Matrix, Vector
 SAND = (0.95, 0.87, 0.66)
 SAND_WET = (0.80, 0.69, 0.49)
 SAND_DEEP = (0.55, 0.62, 0.55)
-GRASS = (0.47, 0.73, 0.36)
-GRASS_DARK = (0.36, 0.62, 0.29)
-GRASS_LIGHT = (0.58, 0.80, 0.41)
-GRASS_DRY = (0.66, 0.74, 0.40)
+GRASS = (0.50, 0.76, 0.27)
+GRASS_DARK = (0.36, 0.62, 0.22)
+GRASS_LIGHT = (0.66, 0.84, 0.30)
+GRASS_DRY = (0.74, 0.78, 0.38)
 SOIL = (0.48, 0.38, 0.24)
 SHALLOW_LIGHT = (0.62, 0.91, 0.87)
 SHALLOW_MID = (0.33, 0.77, 0.81)
@@ -80,10 +80,32 @@ def shade_z(low, high, z0, z1):
     return lambda co, n: mix(low, high, (co.z - z0) / (z1 - z0))
 
 
+def bark_skin(base, g, s=1.0, moss=0.5):
+    """Bark that is not one flat colour: long vertical streaks of dark and pale, pale lichen
+    blotches, and green moss on the lower trunk and on the tops of the limbs. Colours come
+    from the vertex position, so neighbouring pieces of one tree blend into each other."""
+    dark = tint(base, 0.42)
+    pale = mix(base, (0.82, 0.78, 0.70), 0.5)
+    lichen = (0.70, 0.73, 0.62)
+    moss_c = (0.30, 0.42, 0.18)
+
+    def paint(co, n):
+        streak = 0.5 + 0.5 * math.sin(co.x * 7.3 + co.y * 5.9 + math.sin(co.z * 0.9) * 2.0)
+        band = 0.5 + 0.5 * math.sin(co.z * 1.7 + co.x * 0.6)
+        c = mix(dark, pale, 0.05 + 0.75 * streak * (0.6 + 0.4 * band))
+        blot = math.sin(co.x * 0.9 + co.z * 1.3) * math.sin(co.y * 1.1 - co.z * 0.8)
+        if blot > 0.35:
+            c = mix(c, lichen, (blot - 0.35) * 1.8)
+        h = (co.z - g) / s
+        m = moss * (max(0.0, 1.0 - h / 3.0) + 0.6 * max(0.0, n.z))
+        return mix(c, moss_c, min(0.9, m))
+    return paint
+
+
 # ---------------------------------------------------------------- materials
 # One flat material whose base colour is the vertex colour. "two" is double-sided (leaves,
 # water); "shirt" is recoloured per person in Godot.
-KINDS = {"flat": False, "two": True, "shirt": False}
+KINDS = {"flat": False, "two": True, "shirt": False, "foam": True}
 
 
 def material(kind):
@@ -143,9 +165,10 @@ class Part:
             k = 1.0 + self.rng.uniform(-jitter, jitter)
             for loop in f.loops:
                 rgb = color(loop.vert.co, f.normal) if callable(color) else color
+                alpha = rgb[3] if len(rgb) > 3 else 1.0  # only the foam uses alpha
                 # Stored as sRGB on purpose: the exporter copies the numbers as they are and
                 # Godot reads glTF vertex colours as sRGB, so the game shows the palette exactly.
-                loop[self.col] = tint(rgb, k) + (1.0,)
+                loop[self.col] = tint(rgb[:3], k) + (alpha,)
 
     def cone(self, color, segments, r1, r2, depth, loc=(0, 0, 0), rot=(0, 0, 0),
              scale=(1, 1, 1), jitter=0.0, kind="flat"):
@@ -166,11 +189,11 @@ class Part:
         res = bmesh.ops.create_uvsphere(self.bm, u_segments=u, v_segments=v, radius=radius)
         return self._place(res["verts"], color, loc, (0, 0, 0), scale, jitter, kind)
 
-    def rod(self, color, a, b, r, segments=6, jitter=0.0, kind="flat"):
+    def rod(self, color, a, b, r, segments=6, jitter=0.0, kind="flat", caps=True):
         """A thin cylinder from point a to point b (poles, ropes, pipes)."""
         a, b = Vector(a), Vector(b)
         d = b - a
-        res = bmesh.ops.create_cone(self.bm, cap_ends=True, cap_tris=False, segments=segments,
+        res = bmesh.ops.create_cone(self.bm, cap_ends=caps, cap_tris=False, segments=segments,
                                     radius1=r, radius2=r, depth=d.length)
         rot = Vector((0, 0, 1)).rotation_difference(d).to_euler()
         return self._place(res["verts"], color, (a + b) / 2, rot, (1, 1, 1), jitter, kind)
@@ -195,6 +218,30 @@ class Part:
         obj = bpy.data.objects.new(self.name, mesh)
         bpy.context.scene.collection.objects.link(obj)
         return obj
+
+
+def split_tiles(name, size):
+    """Cuts a finished object into square tiles (by each face's middle), one object per tile
+    named name_i_j, so the game draws only the tiles in view. The faces are not changed."""
+    src = bpy.data.objects[name]
+    keys = {}
+    for f in src.data.polygons:
+        c = f.center
+        keys.setdefault((math.floor(c.x / size), math.floor(c.y / size)), []).append(f.index)
+    for (i, j), faces in keys.items():
+        mesh = src.data.copy()
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        keep = set(faces)
+        bm.faces.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.index not in keep], context="FACES")
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.name = "%s_%d_%d" % (name, i + 50, j + 50)
+        obj = bpy.data.objects.new(mesh.name, mesh)
+        bpy.context.scene.collection.objects.link(obj)
+    bpy.data.objects.remove(src, do_unlink=True)
+    print("TILES", name, len(keys))
 
 
 def export(out_dir, file_name):
@@ -271,6 +318,394 @@ def build_island():
     disc(p, grass_top, n, grass_r, 1.25, jitter=0.03)
     skirt(p, shade_z(SOIL, GRASS_DARK, 0.95, 1.25), n, grass_r, lambda a: grass_r(a) + 0.6, 1.25, 0.95)
     p.finish()
+    foam_ring(lambda ag: sand_r(-ag) + 1.31)  # the sand skirt reaches the water 1.31 m out
+
+
+# ---------------------------------------------------------------- shared scenery helpers
+# Foam at the waterline, trees of a few kinds, the islands' landmark trees, rock outcrops
+# and sea stacks. Positions are in Godot coordinates (x east, z south); Blender's are
+# (x, -z, y), as everywhere in this file.
+
+FOAM_WHITE = (1.0, 1.0, 1.0)
+LEAF_YELLOW = (0.50, 0.66, 0.24)
+LEAF_BLUE = (0.15, 0.40, 0.30)
+BARK = (0.40, 0.31, 0.22)
+BARK_LIGHT = (0.58, 0.48, 0.36)
+STRATA = [(0.50, 0.46, 0.42), (0.62, 0.58, 0.52), (0.44, 0.42, 0.40), (0.70, 0.66, 0.58)]
+
+
+def waterline(height, cx, cz, ag, r0, r1, step=0.1):
+    """How far out from (cx, cz), along angle ag, the land goes under the water."""
+    r = r0
+    while r < r1:
+        if height(cx + math.cos(ag) * r, cz + math.sin(ag) * r) < -0.04:
+            return r
+        r += step
+    return r1
+
+
+def foam_ring(radius, cx=0.0, cz=0.0, n=96):
+    """A ring of foam on the water at the shore. `radius(ag)` is the waterline. The vertex
+    colour's alpha says how far out a point is (0 at the sand, 1 at the outer edge): the
+    game's foam shader makes the waves from it (assets/materials/foam.gdshader)."""
+    f = Part("Foam", seed=40)
+    pts, faces = [], []
+    outs = [(-0.45, 0.0), (0.35, 0.35), (1.5, 1.0)]
+    for out, t in outs:
+        for i in range(n):
+            ag = i * 2 * math.pi / n
+            r = radius(ag) + out
+            pts.append((cx + r * math.cos(ag), -(cz + r * math.sin(ag)), -0.02))
+    for ring in range(len(outs) - 1):
+        o, q = ring * n, (ring + 1) * n
+        for i in range(n):
+            k = (i + 1) % n
+            faces.append([o + i, o + k, q + k, q + i])
+
+    def colour(co, nrm):
+        d = math.hypot(co.x - cx, co.y + cz)
+        r = radius(math.atan2(-co.y - cz, co.x - cx))
+        return FOAM_WHITE + (max(0.0, min(1.0, (d - r + 0.45) / 1.95)),)
+    f.poly(colour, pts, faces, kind="foam")
+    f.finish()
+
+
+# Bamboo clumps are heavy (hundreds of canes and leaf blades), so while an island that has
+# them is built they go into ground cells of their own ("CanopyBamboo_i_j"), which the game
+# draws only near the camera (IslandLooks.cull_far_bamboo). None: into the tree's part.
+BAMBOO_CELLS = None
+
+
+def tree(p, leaves, x, z, g, rng, kind=None, green=None):
+    """One jungle tree of a few kinds; trunk and leaves both go into `leaves` (no collision:
+    the child's ground check rays from above and would stand on a trunk's top)."""
+    kind = kind or rng.choices(["round", "umbrella", "mango", "bamboo"], [45, 25, 20, 10])[0]
+    pick = rng.choice([LEAF_DARK, LEAF_MID, LEAF_LIGHT, LEAF_YELLOW, LEAF_BLUE])
+    green = green or pick
+    if kind == "round":
+        tall = rng.uniform(2.6, 4.2)
+        leaves.rod(mix(TRUNK_LOW, WOOD_DARK, 0.4), (x, -z, g - 0.3), (x, -z, g + tall), rng.uniform(0.15, 0.24),
+                   segments=5, jitter=0.05)
+        size = rng.uniform(1.3, 2.0)
+        col = shade_z(LEAF_DARK, green, g + tall - size, g + tall + size)
+        leaves.ico(col, size, loc=(x, -z, g + tall + size * 0.35), scale=(1.0, 1.0, 0.8), jitter=0.08)
+        ang = rng.uniform(0, 2 * math.pi)
+        leaves.ico(col, size * rng.uniform(0.55, 0.75), loc=(x + math.cos(ang) * size * 0.75,
+                   -(z + math.sin(ang) * size * 0.75), g + tall + rng.uniform(-0.1, 0.5)),
+                   scale=(1.0, 1.0, 0.8), jitter=0.08)
+        return g + tall + size * 1.15
+    if kind == "umbrella":  # a tall forest tree with a flat crown over the others
+        tall = rng.uniform(6.0, 8.0)
+        lean = (rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4))
+        top = (x + lean[0], z + lean[1], g + tall)
+        leaves.rod(BARK_LIGHT, (x, -z, g - 0.3), (top[0], -top[1], top[2]), rng.uniform(0.22, 0.3), segments=6,
+                   jitter=0.05)
+        col = shade_z(LEAF_DARK, green, top[2] - 0.6, top[2] + 1.4)
+        for k in range(3):
+            ang = k * 2.1 + rng.uniform(0, 0.6)
+            r = rng.uniform(1.0, 1.6)
+            leaves.ico(col, rng.uniform(1.4, 1.9), loc=(top[0] + math.cos(ang) * r, -(top[1] + math.sin(ang) * r),
+                       top[2] + rng.uniform(0.2, 0.6)), scale=(1.4, 1.4, 0.45), jitter=0.08)
+        return top[2] + 1.0
+    if kind == "mango":  # low and wide, a dense dark crown
+        tall = rng.uniform(1.6, 2.4)
+        leaves.rod(BARK, (x, -z, g - 0.3), (x, -z, g + tall), rng.uniform(0.22, 0.3), segments=5, jitter=0.05)
+        col = shade_z(LEAF_DARK, mix(green, LEAF_DARK, 0.3), g + tall, g + tall + 3.0)
+        for k in range(4):
+            ang = k * 1.6 + rng.uniform(0, 0.5)
+            r = 0.0 if k == 0 else rng.uniform(1.0, 1.5)
+            leaves.ico(col, rng.uniform(1.2, 1.7), loc=(x + math.cos(ang) * r, -(z + math.sin(ang) * r),
+                       g + tall + 1.1 + (0.5 if k == 0 else 0.0)), scale=(1.0, 1.0, 0.85), sub=1, jitter=0.07)
+        return g + tall + 2.8
+    # bamboo: a dense clump of tall, nearly straight canes
+    # (drawn from its own generator, seeded with as many draws as the old clump used, so
+    # every tree after it on the island stays where it was)
+    return bamboo(leaves, x, z, g, random.Random(sum(rng.random() for _ in range(28))))
+
+
+def bamboo(leaves, x, z, g, rng, s=1.0):
+    """A kawayan clump: twenty-odd straight green canes packed close at the foot and leaning
+    out a little, ringed with pale nodes, and feathery sprays of narrow leaves along their
+    upper half that droop at the ends. Returns the height of the top (where a bird sits)."""
+    if BAMBOO_CELLS is not None:
+        leaves = BAMBOO_CELLS.at(x, z)
+    cane_lo = (0.20, 0.34, 0.15)
+    cane_hi = (0.40, 0.55, 0.23)
+    leaf_lo = (0.16, 0.32, 0.12)
+    leaf_hi = (0.46, 0.66, 0.24)
+    top_h = g + rng.uniform(6.2, 7.2) * s
+    canes = rng.randint(18, 24)
+    for k in range(canes):
+        if k == 0:                         # the middle cane: the clump's top
+            a, r, tall, lean = 0.0, 0.0, top_h - g, 0.15 * s
+        else:
+            a = rng.uniform(0, 2 * math.pi)
+            r = math.sqrt(rng.random()) * 0.95 * s
+            tall = rng.uniform(0.62, 0.95) * (top_h - g)
+            lean = (0.15 + 0.9 * r / s) * s * rng.uniform(0.6, 1.2)
+        d = (math.cos(a), math.sin(a))
+        foot = Vector((x + d[0] * r, z + d[1] * r, g - 0.2))
+        tip = Vector((x + d[0] * (r + lean), z + d[1] * (r + lean), g + tall))
+        bow = (foot + tip) / 2 + Vector((d[0], d[1], 0.0)) * lean * 0.12
+        shade = rng.uniform(0.0, 0.25)
+        col = lambda co, n, lo=g, hi=g + tall, sh=shade: tint(mix(cane_lo, cane_hi, (co.z - lo) / (hi - lo)),
+                                                                1.0 - sh + 0.15 * max(0.0, n.z))
+        rad = rng.uniform(0.045, 0.07) * s
+        leaves.rod(col, (foot.x, -foot.y, foot.z), (bow.x, -bow.y, bow.z), rad, segments=4, caps=False)
+        leaves.rod(col, (bow.x, -bow.y, bow.z), (tip.x, -tip.y, tip.z), rad * 0.8, segments=4)
+        # Nodes: pale rings up the cane.
+        step = rng.uniform(0.75, 0.95) * s
+        h = rng.uniform(0.3, 0.7) * s
+        while h < tall * 0.62:             # higher up the leaves hide them
+            t = h / tall
+            q = foot + (tip - foot) * t + Vector((d[0], d[1], 0.0)) * lean * 0.12 * (1 - abs(2 * t - 1))
+            node_c = mix(mix(cane_lo, cane_hi, t), (0.70, 0.72, 0.52), 0.35)
+            leaves.rod(node_c, (q.x, -q.y, q.z - 0.02), (q.x, -q.y, q.z + 0.02), rad * 1.2, segments=4, caps=False)
+            h += step
+        # Leaf sprays on the upper half: a few narrow blades fanning out and drooping.
+        sprays = rng.randint(5, 7)
+        for j in range(sprays):
+            t = 0.45 + 0.55 * (j + rng.uniform(0.2, 0.8)) / sprays
+            q = foot + (tip - foot) * t
+            sa = a + rng.uniform(-1.6, 1.6) if r > 0 else rng.uniform(0, 2 * math.pi)
+            for b in range(rng.randint(4, 6)):
+                ba = sa + rng.uniform(-0.9, 0.9)
+                ln = rng.uniform(0.6, 1.05) * s
+                bd = (math.cos(ba), math.sin(ba))
+                base = (q.x, -q.y, q.z)
+                tipb = (q.x + bd[0] * ln, -(q.y + bd[1] * ln), q.z - rng.uniform(0.15, 0.45) * s)
+                _leaf(leaves, base, tipb, (-bd[1], -bd[0], 0.0), 0.07 * s, 0.12 * s, leaf_lo, leaf_hi)
+        # A plume at the very tip.
+        for b in range(5):
+            ba = rng.uniform(0, 2 * math.pi)
+            bd = (math.cos(ba), math.sin(ba))
+            ln = rng.uniform(0.5, 0.8) * s
+            base = (tip.x, -tip.y, tip.z)
+            tipb = (tip.x + bd[0] * ln, -(tip.y + bd[1] * ln), tip.z + rng.uniform(-0.25, 0.2) * s)
+            _leaf(leaves, base, tipb, (-bd[1], -bd[0], 0.0), 0.07 * s, 0.15 * s, leaf_lo, leaf_hi)
+    # A little soft leaf mass inside the top, so the clump reads full from afar.
+    for k in range(7):
+        a = rng.uniform(0, 2 * math.pi)
+        r = rng.uniform(0.3, 1.5) * s
+        hh = g + (top_h - g) * rng.uniform(0.6, 0.9)
+        leaves.ico(lambda co, n: mix(leaf_lo, leaf_hi, 0.3 + 0.5 * max(0.0, n.z)), rng.uniform(0.8, 1.15) * s,
+                   loc=(x + math.cos(a) * r, -(z + math.sin(a) * r), hh), scale=(1.3, 1.3, 0.8), sub=0, jitter=0.1)
+    return top_h
+
+
+def acacia(leaves, x, z, g, s=1.0, green=None, seed=1):
+    """A landmark: an acacia seen from the sea. A gnarled trunk that forks low into many
+    spreading limbs, a wide crown of flat, layered foliage pads (dark underneath, sunlit on
+    top), and bare roots spreading over a small mound of earth."""
+    rng = random.Random(seed)
+    green = green or LEAF_MID
+    bark = mix(BARK, (0.45, 0.42, 0.38), 0.35)
+    skin = bark_skin(bark, g, s, moss=0.45)
+    # The mound and the roots over it.
+    leaves.cone(lambda co, n: mix(SOIL, MOSS, 0.35 + 0.3 * max(0.0, n.z)), 9, 1.9 * s, 0.7 * s, 0.35 * s,
+                loc=(x, -z, g - 0.05), jitter=0.06)
+    for k in range(9):
+        a = k * 2 * math.pi / 9 + rng.uniform(-0.2, 0.2)
+        reach = rng.uniform(1.6, 2.6) * s
+        mid = (x + math.cos(a) * reach * 0.5, z + math.sin(a) * reach * 0.5)
+        end = (x + math.cos(a + rng.uniform(-0.3, 0.3)) * reach, z + math.sin(a + rng.uniform(-0.3, 0.3)) * reach)
+        leaves.rod(skin, (x + math.cos(a) * 0.2 * s, -(z + math.sin(a) * 0.2 * s), g + 0.5 * s),
+                   (mid[0], -mid[1], g + 0.22 * s), 0.11 * s, segments=4)
+        leaves.rod(skin, (mid[0], -mid[1], g + 0.22 * s), (end[0], -end[1], g - 0.08), 0.06 * s, segments=3)
+        if rng.random() < 0.6:  # a fork in the root
+            fa = a + rng.choice([-0.6, 0.6])
+            leaves.rod(skin, (mid[0], -mid[1], g + 0.2 * s),
+                       (mid[0] + math.cos(fa) * 0.8 * s, -(mid[1] + math.sin(fa) * 0.8 * s), g - 0.05), 0.04 * s,
+                       segments=3)
+
+    pads = []
+
+    def limb(start, d, length, radius, depth):
+        # Two bent pieces per limb, so nothing is perfectly straight.
+        kink = (d + Vector((rng.uniform(-0.25, 0.25), rng.uniform(-0.25, 0.25), rng.uniform(-0.1, 0.15)))).normalized()
+        mid = start + kink * length * 0.5
+        end = mid + d * length * 0.5
+        leaves.rod(skin, tuple(start), tuple(mid), radius, segments=6 if depth == 0 else 4, jitter=0.12)
+        leaves.rod(skin, tuple(mid), tuple(end), radius * 0.82, segments=6 if depth == 0 else 4, jitter=0.12)
+        if depth >= 3:
+            pads.append(end)
+            return
+        forks = 3 if depth == 0 else rng.choice([2, 2, 3])
+        base_a = math.atan2(d.y, d.x) if depth else rng.uniform(0, 2 * math.pi)
+        for k in range(forks):
+            a = base_a + (k - (forks - 1) / 2) * (1.0 if depth else 2 * math.pi / forks) + rng.uniform(-0.3, 0.3)
+            rise = (0.78, 0.38, 0.16)[depth] + rng.uniform(-0.1, 0.1)
+            nd = Vector((math.cos(a) * (1 - rise), math.sin(a) * (1 - rise), rise)).normalized()
+            limb(end, nd, length * rng.uniform(0.7, 0.85), radius * 0.62, depth + 1)
+            if depth >= 1 and rng.random() < 0.5:  # a few twigs that carry a pad of their own
+                pads.append(end + nd * length * 0.35 + Vector((0, 0, 0.2 * s)))
+
+    lean = Vector((rng.uniform(-0.15, 0.15), rng.uniform(-0.15, 0.15), 1.0)).normalized()
+    limb(Vector((x, -z, g - 0.3)), lean, 3.0 * s, 0.42 * s, 0)
+
+    # The crown: flat pads of foliage, a few overlapping flattened blobs each, in layers.
+    under = mix(LEAF_DARK, green, 0.25)
+    top = mix(green, LEAF_LIGHT, 0.45)
+    zs = [p.z for p in pads]
+    z0, z1 = min(zs) - 0.6 * s, max(zs) + 0.6 * s
+    col = lambda co, n: mix(under, top, 0.25 + 0.55 * max(0.0, n.z) + 0.2 * (co.z - z0) / max(0.1, z1 - z0))
+    for c in pads:
+        for k in range(rng.randint(2, 3)):
+            off = Vector((rng.uniform(-0.6, 0.6) * s, rng.uniform(-0.6, 0.6) * s, rng.uniform(-0.1, 0.15) * s))
+            size = rng.uniform(0.75, 1.15) * s
+            leaves.ico(col, size, loc=tuple(c + off), scale=(2.0, 1.8, 0.3), sub=1, jitter=0.08)
+
+
+def balete(leaves, x, z, g, s=1.0, seed=2):
+    """Isla Loro's landmark: a huge, old balete. Its trunk is a tall column of hundreds of
+    roots grown together, hanging straight down like a curtain; out of its top rise great
+    pale limbs, steep like a fan, carrying a high, airy crown of leaf clusters, with leafy
+    shoots growing on the trunk itself and thin aerial roots dropping from the lower limbs."""
+    rng = random.Random(seed)
+    bark_dark = mix(BARK, (0.28, 0.24, 0.20), 0.45)
+    bark_mid = mix(BARK, BARK_LIGHT, 0.5)
+    bark_pale = mix(BARK_LIGHT, (0.70, 0.66, 0.58), 0.3)
+    column = 8.5 * s                       # height of the root column
+    foot_r, top_r = 2.9 * s, 1.9 * s
+
+    # The core, dark, so the gaps between root strands read as depth.
+    leaves.cone(bark_skin(bark_dark, g, s, 0.6), 10, foot_r * 0.82, top_r * 0.8, column, loc=(x, -z, g + column / 2 - 0.3))
+    # The root curtain: many near-vertical strands round the core, wavering a little.
+    strands = 34
+    for k in range(strands):
+        a0 = k * 2 * math.pi / strands + rng.uniform(-0.08, 0.08)
+        col = mix(bark_dark, bark_pale, rng.uniform(0.0, 1.0))
+        out = rng.uniform(0.0, 0.25) * s
+        thick = rng.uniform(0.12, 0.26) * s
+        prev = None
+        for i in range(5):
+            t = i / 4
+            r = foot_r + out - (foot_r - top_r) * t ** 0.7 + (0.5 * s if i == 0 else 0.0)
+            a = a0 + math.sin(t * 3.0 + k) * 0.06
+            pt = (x + math.cos(a) * r, -(z + math.sin(a) * r), g - 0.3 + t * column)
+            if prev:
+                leaves.rod(bark_skin(col, g, s, 0.7), prev, pt, thick * (1.15 - 0.3 * t), segments=4, jitter=0.12)
+            prev = pt
+    # Loose roots standing a little off the column, reaching the ground.
+    for k in range(10):
+        a = rng.uniform(0, 2 * math.pi)
+        r = foot_r + rng.uniform(0.4, 1.1) * s
+        top_h = g + rng.uniform(4.0, 7.5) * s
+        tx, tz = x + math.cos(a) * (r - 0.6 * s), z + math.sin(a) * (r - 0.6 * s)
+        leaves.rod(bark_skin(mix(bark_mid, bark_pale, rng.uniform(0, 1)), g, s, 0.5), (tx, -tz, top_h),
+                   (x + math.cos(a) * r, -(z + math.sin(a) * r), g - 0.2), 0.07 * s, segments=4)
+
+    foliage = []                           # (centre, size) of every leaf cluster
+    hangs = []                             # limb segments aerial roots drop from
+
+    def limb(base, d, length, radius, depth):
+        end = base + d * length
+        bend = base + d * length * 0.5 + Vector((rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3), 0.0)) * length * 0.25
+        col = bark_skin(mix(bark_mid, bark_pale, 0.4 + 0.2 * depth), g, s, 0.35)
+        leaves.rod(col, (base.x, -base.y, base.z), (bend.x, -bend.y, bend.z), radius, segments=5, jitter=0.12)
+        leaves.rod(col, (bend.x, -bend.y, bend.z), (end.x, -end.y, end.z), radius * 0.8, segments=5, jitter=0.12)
+        if depth <= 1 and d.z < 0.85:
+            hangs.append((base, end))
+        if depth >= 2:
+            foliage.append((end, rng.uniform(1.3, 1.9) * s))
+            foliage.append((bend + Vector((0, 0, 0.4 * s)), rng.uniform(0.9, 1.3) * s))
+            return
+        if depth == 1:                     # leaves along the upper half of the limb too
+            foliage.append((bend + Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), 0.6)) * s, rng.uniform(1.0, 1.5) * s))
+        for k in range(rng.randint(2, 3)):
+            a = math.atan2(d.y, d.x) + rng.uniform(-0.9, 0.9)
+            rise = d.z + rng.uniform(-0.15, 0.1)
+            flat = math.sqrt(max(0.05, 1 - rise * rise))
+            nd = Vector((math.cos(a) * flat, math.sin(a) * flat, rise)).normalized()
+            limb(end, nd, length * rng.uniform(0.55, 0.7), radius * 0.6, depth + 1)
+
+    # Great limbs rising steeply out of the top of the column, fanned all round.
+    for k in range(7):
+        a = k * 2 * math.pi / 7 + rng.uniform(-0.25, 0.25)
+        rise = rng.uniform(0.72, 0.9)
+        flat = math.sqrt(1 - rise * rise)
+        d = Vector((math.cos(a) * flat, math.sin(a) * flat, rise))
+        base = Vector((x + math.cos(a) * top_r * 0.5, z + math.sin(a) * top_r * 0.5, g + column - 0.6 * s))
+        limb(base, d, rng.uniform(5.5, 7.0) * s, 0.42 * s, 0)
+    # One or two lower limbs reaching out sideways, the way old balete spread.
+    for k in range(2):
+        a = rng.uniform(0, 2 * math.pi)
+        d = Vector((math.cos(a) * 0.82, math.sin(a) * 0.82, 0.57)).normalized()
+        base = Vector((x + math.cos(a) * top_r, z + math.sin(a) * top_r, g + column * 0.8))
+        limb(base, d, 5.0 * s, 0.3 * s, 1)
+
+    # The crown: loose clusters, dark beneath and sunlit on top, sky showing between.
+    lo = g + column
+    hi = g + column + 13.0 * s
+    under = mix(LEAF_DARK, (0.10, 0.22, 0.12), 0.3)
+    top = mix(LEAF_LIGHT, (0.78, 0.90, 0.45), 0.35)
+    for c, size in foliage:
+        lift = min(1.0, max(0.0, (c.z - lo) / (hi - lo)))
+        col = (lambda lf: lambda co, n: mix(under, top, min(1.0, 0.1 + 0.5 * max(0.0, n.z) ** 1.5 + 0.4 * lf)))(lift)
+        for j in range(3):
+            off = Vector((rng.uniform(-0.8, 0.8), rng.uniform(-0.8, 0.8), rng.uniform(-0.5, 0.4))) * size
+            q = c + off
+            leaves.ico(col, size * rng.uniform(0.8, 1.15), loc=(q.x, -q.y, q.z), scale=(1.2, 1.2, 0.95),
+                       sub=1, jitter=0.1)
+    # Leafy shoots growing on the trunk and in the forks, as on the old trees.
+    for k in range(7):
+        a = rng.uniform(0, 2 * math.pi)
+        h = g + rng.uniform(0.45, 1.0) * column
+        r = foot_r - (foot_r - top_r) * (h - g) / column + 0.3 * s
+        leaves.ico(lambda co, n: mix(under, LEAF_MID, 0.4 + 0.4 * max(0.0, n.z)), rng.uniform(0.6, 1.0) * s,
+                   loc=(x + math.cos(a) * r, -(z + math.sin(a) * r), h), scale=(1.2, 1.2, 0.8), sub=1, jitter=0.1)
+
+    # Aerial roots: thin, straight down from the lower limbs; some reach the ground.
+    for base, end in hangs:
+        for k in range(rng.randint(3, 5)):
+            t = rng.uniform(0.2, 0.9)
+            hp = base + (end - base) * t
+            grounded = rng.random() < 0.4
+            bottom = g - 0.2 if grounded else hp.z - rng.uniform(2.0, 5.0) * s
+            if hp.z - bottom < 1.0:
+                continue
+            leaves.rod(bark_skin(mix(bark_pale, bark_dark, rng.uniform(0, 0.4)), g, s, 0.25), (hp.x, -hp.y, hp.z), (hp.x, -hp.y, bottom),
+                       (0.07 if grounded else 0.035) * s, segments=4 if grounded else 3)
+
+
+def outcrop(p, x, z, g, rng, s=1.0):
+    """Layered rock standing out of a hillside, with a grassy cap: the cliffs."""
+    yaw = rng.uniform(0, math.pi)
+    tiers = rng.randint(2, 4)
+    w, d, h = rng.uniform(3.0, 4.5) * s, rng.uniform(2.2, 3.4) * s, 0.0
+    base = g - 0.6
+    for k in range(tiers):
+        tall = rng.uniform(1.0, 1.8) * s
+        colour = STRATA[(k + rng.randint(0, 3)) % len(STRATA)]
+        p.box(colour, (w, d, tall), loc=(x, -z, base + h + tall / 2), rot=(0, 0, yaw + rng.uniform(-0.15, 0.15)),
+              jitter=0.05)
+        h += tall
+        w *= rng.uniform(0.7, 0.85)
+        d *= rng.uniform(0.7, 0.85)
+    p.box(mix(GRASS_DARK, JUNGLE_LIGHT, 0.5), (w * 1.12, d * 1.12, 0.25 * s), loc=(x, -z, base + h + 0.1),
+          rot=(0, 0, yaw), jitter=0.05)
+    for k in range(3):
+        ang = rng.uniform(0, 2 * math.pi)
+        size = rng.uniform(0.5, 0.9) * s
+        p.ico(shade_z(ROCK_LOW, ROCK_HIGH, g - 1, g + 2), size,
+              loc=(x + math.cos(ang) * 2.4 * s, -(z + math.sin(ang) * 2.4 * s), g), scale=(1.0, 0.9, 0.7), jitter=0.07)
+    return base + h
+
+
+def sea_stack(p, x, z, rng, s=1.0):
+    """A rock pillar standing in the shallows, layered like the cliffs, with a green top."""
+    h = rng.uniform(3.0, 5.5) * s
+    w = rng.uniform(1.6, 2.6) * s
+    yaw = rng.uniform(0, math.pi)
+    y = -0.6
+    while y < h:
+        tall = rng.uniform(0.8, 1.4) * s
+        p.box(STRATA[rng.randint(0, 3)], (w, w * 0.8, tall), loc=(x, -z, y + tall / 2), rot=(0, 0, yaw + rng.uniform(-0.2, 0.2)),
+              jitter=0.05)
+        y += tall
+        w *= rng.uniform(0.82, 0.95)
+    p.box(GRASS_DARK, (w * 1.1, w * 0.9, 0.25), loc=(x, -z, y + 0.08), rot=(0, 0, yaw))
+    p.ico(mix(LEAF_DARK, LEAF_MID, 0.5), w * 0.55, loc=(x, -z, y + 0.4), scale=(1.0, 1.0, 0.6), jitter=0.08)
 
 
 # ---------------------------------------------------------------- Isla Tahanan, the home island
@@ -283,7 +718,8 @@ def build_island():
 TAHANAN_HILL = (-6.0, -14.0)
 TAHANAN_HILL_R = 7.5
 TAHANAN_HILL_H = 5.0
-TAHANAN_HILL_DIR = math.radians(-112)     # the island grows this way for the hill
+TAHANAN_HILL_DIR = math.radians(-112)
+TAHANAN_TREE = (-6.0, -14.6)              # the acacia on the hilltop (IslandLooks.LANDMARKS)     # the island grows this way for the hill
 TAHANAN_POINT_DIR = math.radians(118)     # the rocky point
 TAHANAN_COVE_DIR = math.radians(58)       # the cove
 TAHANAN_POOLS = [(-7.6, 14.2, 0.9), (-8.9, 16.6, 0.65), (-6.4, 17.0, 0.55)]  # x, z, radius
@@ -318,7 +754,8 @@ def tahanan_radii(x, z):
     return d, grass, sand, point
 
 
-def tahanan_height(x, z):
+def _tahanan_south(x, z):
+    """The first island: the village's flat middle, the hill, the rocky point, the cove."""
     d, grass, sand, point = tahanan_radii(x, z)
     if d < grass:
         h = 1.25
@@ -350,11 +787,426 @@ def tahanan_on_point(x, z):
     return point > 0.3 and d > sand - 0.6 and tahanan_height(x, z) > -0.3
 
 
+# The north highland (pilot of the bigger home island): a second, larger body of land joined to
+# the first one behind the hill. Its ground rises gently towards the north-west and ends in a
+# grassy cliff over the sea; a meadow with a pond lies on its east side, and a stream runs from
+# the pond to the east beach. Paths go from the garden to the pond and up to the cliff top.
+NORTH_C = (-2.0, -27.0)          # centre of the highland's outline
+NORTH_RX, NORTH_RZ = 19.0, 17.0
+NORTH_CLIFF_DIR = math.radians(-128)   # the cliff faces this way (north-west)
+NORTH_RISE = 8.5                 # how high the ground climbs towards the cliff
+NORTH_KNOLL = (-13.0, -27.0, 2.6, 5.5)   # x, z, height, radius: a round knoll on the slope
+NORTH_POND = (7.0, -24.0, 3.3)   # x, z, radius
+NORTH_STREAM = [(7.0, -24.0), (10.5, -23.0), (13.5, -21.6), (16.5, -21.0), (19.0, -21.2), (22.0, -21.6)]
+NORTH_PATHS = [
+    [(0.4, -3.0), (0.8, -7.0), (2.4, -12.0), (3.8, -16.5), (5.0, -20.0)],          # garden -> pond
+    [(3.8, -16.5), (0.0, -20.5), (-3.8, -25.0), (-7.5, -30.0), (-10.5, -34.5)],   # -> the cliff top
+]
+NORTH_LOOKOUT = (-11.0, -35.5)
+LEAF_GOLD = (0.94, 0.72, 0.26)
+LEAF_ORANGE = (0.92, 0.50, 0.20)
+LEAF_BLOSSOM = (0.96, 0.67, 0.75)
+FAR_HAZE = (0.40, 0.56, 0.62)
+CLIFF_BANDS = [(0.88, 0.66, 0.44), (0.76, 0.54, 0.38), (0.93, 0.76, 0.54), (0.70, 0.50, 0.36), (0.84, 0.62, 0.42)]
+
+
+def north_shape(x, z):
+    """(outline distance e: 1 at the grass edge, how much the cliff is here)"""
+    cx, cz = NORTH_C
+    a = math.atan2(z - cz, x - cx)
+    wob = 1.0 + 0.07 * math.sin(3 * a + 0.5) + 0.04 * math.sin(7 * a + 1.3)
+    e = math.hypot((x - cx) / NORTH_RX, (z - cz) / NORTH_RZ) / wob
+    return e, _lobe(a, NORTH_CLIFF_DIR, 0.42)
+
+
+def north_rise(x, z):
+    cx, cz = NORTH_C
+    dx, dz = math.cos(NORTH_CLIFF_DIR), math.sin(NORTH_CLIFF_DIR)
+    along = (x - cx) * dx + (z - cz) * dz
+    side = abs((x - cx) * -dz + (z - cz) * dx)
+    h = NORTH_RISE * _smooth((along + 3.0) / 17.0) ** 1.3 * _smooth((15.0 - side) / 9.0)
+    kx, kz, kh, kr = NORTH_KNOLL
+    h += kh * _smooth(1.0 - math.hypot(x - kx, z - kz) / kr)
+    # Gentle rolls so the meadow is never a table top.
+    h += 0.45 * math.sin(x * 0.27 + 0.4) * math.sin(z * 0.23 + 1.1) * _smooth((-z - 14.0) / 6.0)
+    return h
+
+
+def _north_carve(x, z):
+    px, pz, pr = NORTH_POND
+    dp = math.hypot(x - px, z - pz)
+    cut = 1.0 * _smooth((pr + 1.0 - dp) / 1.6)
+    ds = _line_dist((x, z), NORTH_STREAM)
+    cut = max(cut, 0.75 * _smooth((1.3 - ds) / 0.8))
+    return cut
+
+
+def north_height(x, z):
+    e, cliff = north_shape(x, z)
+    metres = (e - 1.0) * 17.0                     # roughly metres past the grass edge
+    sand_m = 2.2 * (1.0 - cliff)                  # no beach under the cliff
+    if metres < 0.0:
+        h = 1.25
+    elif metres < 0.6:
+        h = 1.25 - 0.25 * _smooth(metres / 0.6)
+    elif metres < sand_m:
+        h = 1.0
+    else:
+        h = 1.0 - 1.6 * _smooth((metres - max(sand_m, 0.6)) / (2.4 - 1.6 * cliff))
+    inland = _smooth(-metres / (3.0 - 2.4 * cliff))   # the highland drops steeply at the cliff
+    h += north_rise(x, z) * inland
+    h -= _north_carve(x, z) * _smooth(-metres / 1.5 + 0.6)
+    return h
+
+
+def tahanan_height(x, z):
+    return max(_tahanan_south(x, z), north_height(x, z))
+
+
+def tahanan_in_north(x, z):
+    return north_height(x, z) > _tahanan_south(x, z) + 0.001
+
+
+def north_ground_col(x, z, h, nrm):
+    e, cliff = north_shape(x, z)
+    metres = (e - 1.0) * 17.0
+    if nrm.z < 0.62 and h > 1.2:
+        # The cliff and the steep banks: layered rock, mossy where it leans back.
+        band = CLIFF_BANDS[int((h + 0.35 * math.sin(x * 0.7 + z * 0.4)) * 1.1) % len(CLIFF_BANDS)]
+        band = mix(band, MOSS, max(0.0, (nrm.z - 0.3) * 2.5))
+        streak = 0.5 + 0.5 * math.sin(x * 2.3 + z * 1.7)
+        return mix(band, mix(GRASS_DARK, MOSS, 0.5), 0.35 * streak * _smooth((h - 6.0) / 3.0))
+    sand_m = 2.2 * (1.0 - cliff)
+    if metres > sand_m:
+        return mix(SAND_WET, SAND_DEEP, (metres - sand_m) / 2.4)
+    if metres > 0.35:
+        return mix(SAND, SAND_WET, (metres - 0.35) / 1.8)
+    noise = math.sin(x * 0.45) + math.sin(z * 0.37 + 1.3) + math.sin((x + z) * 0.21)
+    col = mix(GRASS_DARK, GRASS_LIGHT, (noise + 3.0) / 6.0)
+    up = north_rise(x, z) / NORTH_RISE
+    col = mix(col, GRASS_DRY, max(0.0, up - 0.45) * 0.9)  # sun-dried towards the cliff top
+    col = mix(col, GRASS_DRY, (metres + 1.5) / 1.5)
+    if nrm.z < 0.85:
+        col = mix(col, MOSS, (0.85 - nrm.z) * 2.0)
+    px, pz, pr = NORTH_POND
+    dp = math.hypot(x - px, z - pz)
+    if dp < pr + 0.9:
+        col = mix(col, SOIL, _smooth((pr + 0.9 - dp) / 0.8) * 0.7)  # the muddy bank
+    if _line_dist((x, z), NORTH_STREAM) < 1.1:
+        col = mix(col, mix(SOIL, ROCK_LOW, 0.5), 0.6)
+    for path in NORTH_PATHS:
+        dp = _line_dist((x, z), path)
+        if dp < 0.85:
+            col = mix(col, PATH_COLOUR, _smooth((0.85 - dp) / 0.45))
+    return col
+
+
+def build_far_range():
+    """Hazy hills and mountains far out on every side of the sea: depth for the horizon.
+    Two rows (green hills in front, taller blue mountains behind), rounded, few faces; the
+    game's haze (fog) fades them towards the sky's colour, more the further they are."""
+    p = Part("FarRange", seed=60)
+    rng = random.Random(61)
+    rows = [  # distance, count, height, width, colour at the foot, colour on top
+        (320.0, 22, (30.0, 62.0), (100.0, 150.0), (0.14, 0.26, 0.32), (0.30, 0.42, 0.48)),
+        (225.0, 30, (8.0, 18.0), (60.0, 100.0), (0.12, 0.28, 0.18), (0.24, 0.42, 0.26)),
+    ]
+    for dist, count, (h0, h1), (w0, w1), low, high in rows:
+        for k in range(count):
+            ag = k * 2 * math.pi / count + rng.uniform(-0.06, 0.06)
+            r = dist + rng.uniform(-30.0, 30.0)
+            tall = rng.uniform(h0, h1)
+            wide = rng.uniform(w0, w1)
+            x, z = math.cos(ag) * r, math.sin(ag) * r
+            col = shade_z(low, high, -4.0, tall * 0.9)
+            # A rounded peak: a squashed sphere half under the sea, and a smaller one on its shoulder.
+            p.sphere(col, wide * 0.5, u=10, v=6, loc=(x, -z, -wide * 0.12), scale=(1.0, rng.uniform(0.55, 0.8), tall / (wide * 0.38)),
+                     jitter=0.03)
+            sa = ag + rng.uniform(-0.15, 0.15)
+            p.sphere(col, wide * 0.32, u=8, v=5, loc=(math.cos(sa) * (r - 10), -math.sin(sa) * (r - 10), -wide * 0.05),
+                     scale=(1.0, 0.7, tall * 0.7 / (wide * 0.25)), jitter=0.03)
+    p.finish()
+
+
+# ---------------------------------------------------------------- island plants (home highland)
+# Low-poly plants of the islands, all double-sided leaves in the Canopy mesh (no collision):
+# ferns under the trees, gabi (taro) by the water, reeds and lily pads in the pond, vines down
+# the cliff, and three Philippine trees: banaba (lilac blossoms), the fire tree (a flame-orange
+# crown) and agoho (slim and wispy, on the beach).
+BANABA_BLOOM = (0.74, 0.56, 0.90)
+FIRE_BLOOM = (0.95, 0.36, 0.16)
+AGOHO = (0.22, 0.42, 0.30)
+FERN_DARK = (0.16, 0.42, 0.18)
+FERN_LIGHT = (0.46, 0.72, 0.28)
+GABI_DARK = (0.18, 0.46, 0.24)
+GABI_LIGHT = (0.40, 0.68, 0.34)
+REED = (0.52, 0.62, 0.30)
+CATTAIL = (0.45, 0.30, 0.17)
+LILY = (0.30, 0.58, 0.26)
+VINE = (0.24, 0.50, 0.22)
+
+
+def _leaf(part, base, tip, side, width, lift, low, high):
+    """One arched leaf blade from base to tip; `side` is the unit vector across it."""
+    mid = [(base[i] + tip[i]) / 2 for i in range(3)]
+    mid[2] += lift
+    l = tuple(mid[i] + side[i] * width for i in range(3))
+    r = tuple(mid[i] - side[i] * width for i in range(3))
+    z0, z1 = min(base[2], tip[2]), max(mid[2], tip[2]) + 0.01
+    part.poly(lambda co, nrm: mix(low, high, (co.z - z0) / (z1 - z0)), [base, l, tip, r], [[0, 1, 2, 3]], kind="two")
+
+
+def fern(part, x, z, g, rng, s=1.0):
+    n = rng.randint(7, 10)
+    for k in range(n):
+        a = k * 2 * math.pi / n + rng.uniform(-0.25, 0.25)
+        ln = rng.uniform(0.75, 1.15) * s
+        d = (math.cos(a), math.sin(a))
+        base = (x, -z, g + 0.02)
+        tip = (x + d[0] * ln, -(z + d[1] * ln), g + rng.uniform(0.05, 0.25) * s)
+        _leaf(part, base, tip, (-d[1], -d[0], 0.0), 0.13 * s, 0.45 * s, FERN_DARK, FERN_LIGHT)
+
+
+def gabi(part, x, z, g, rng, s=1.0):
+    for k in range(rng.randint(3, 5)):
+        a = rng.uniform(0, 2 * math.pi)
+        tall = rng.uniform(0.55, 1.0) * s
+        d = (math.cos(a), math.sin(a))
+        top = (x + d[0] * 0.25 * s, -(z + d[1] * 0.25 * s), g + tall)
+        part.rod(GABI_LIGHT, (x, -z, g - 0.05), top, 0.025 * s, segments=4)
+        # The heart-shaped leaf hangs out from the stalk's top, tilted down.
+        side = (-d[1], -d[0], 0.0)
+        out = (d[0], -d[1], 0.0)
+        c = top
+        tip = (c[0] + out[0] * 0.65 * s, c[1] + out[1] * 0.65 * s, c[2] - 0.22 * s)
+        lw = (c[0] + out[0] * 0.2 * s + side[0] * 0.33 * s, c[1] + out[1] * 0.2 * s + side[1] * 0.33 * s, c[2] - 0.02)
+        rw = (c[0] + out[0] * 0.2 * s - side[0] * 0.33 * s, c[1] + out[1] * 0.2 * s - side[1] * 0.33 * s, c[2] - 0.02)
+        lb = (c[0] - out[0] * 0.18 * s + side[0] * 0.2 * s, c[1] - out[1] * 0.18 * s + side[1] * 0.2 * s, c[2] + 0.04)
+        rb = (c[0] - out[0] * 0.18 * s - side[0] * 0.2 * s, c[1] - out[1] * 0.18 * s - side[1] * 0.2 * s, c[2] + 0.04)
+        part.poly(lambda co, nrm: mix(GABI_DARK, GABI_LIGHT, 0.4 + 0.6 * abs(nrm.z)),
+                  [c, rb, rw, tip, lw, lb], [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5]], kind="two")
+
+
+def reeds(part, x, z, g, rng):
+    for k in range(rng.randint(7, 11)):
+        a = rng.uniform(0, 2 * math.pi)
+        r = rng.uniform(0.0, 0.5)
+        fx, fz = x + math.cos(a) * r, z + math.sin(a) * r
+        tall = rng.uniform(0.9, 1.6)
+        lean = (rng.uniform(-0.2, 0.2), rng.uniform(-0.2, 0.2))
+        top = (fx + lean[0], -(fz + lean[1]), g + tall)
+        _leaf(part, (fx, -fz, g - 0.1), top, (1.0, 0.0, 0.0), 0.025, 0.0, mix(REED, LEAF_DARK, 0.4), REED)
+        if rng.random() < 0.45:
+            part.rod(CATTAIL, (top[0], top[1], top[2] - 0.32), (top[0], top[1], top[2] - 0.05), 0.045, segments=5)
+
+
+def lily_pads(part, cx, cz, radius, level, rng, n=7):
+    for k in range(n):
+        a = rng.uniform(0, 2 * math.pi)
+        r = rng.uniform(0.3, radius * 0.85)
+        x, z = cx + math.cos(a) * r, cz + math.sin(a) * r
+        size = rng.uniform(0.22, 0.38)
+        part.cone(mix(LILY, LEAF_LIGHT, rng.uniform(0.0, 0.4)), 8, size, size, 0.02, loc=(x, -z, level + 0.03))
+        if rng.random() < 0.4:
+            part.ico(rng.choice([LEAF_BLOSSOM, (1.0, 0.97, 0.92)]), 0.09, loc=(x, -z, level + 0.1), scale=(1, 1, 0.7),
+                     sub=0)
+
+
+def vine(part, x, z, top, bottom, rng):
+    """A vine hanging down a cliff face from (x, z) at height `top`."""
+    y = top
+    px, pz = x, z
+    while y > bottom:
+        step = rng.uniform(0.5, 0.9)
+        nx, nz = px + rng.uniform(-0.15, 0.15), pz + rng.uniform(-0.15, 0.15)
+        part.rod(VINE, (px, -pz, y), (nx, -nz, y - step), 0.04, segments=3)
+        for leaf in range(2):
+            part.ico(mix(VINE, LEAF_LIGHT, rng.uniform(0.0, 0.5)), rng.uniform(0.28, 0.42),
+                     loc=(nx + rng.uniform(-0.25, 0.25), -(nz + rng.uniform(-0.25, 0.25)), y - step * rng.uniform(0.4, 1.0)),
+                     scale=(1.0, 1.0, 0.75), sub=0, jitter=0.08)
+        px, pz, y = nx, nz, y - step
+
+
+def fallen_log(p, x, z, g, rng):
+    a = rng.uniform(0, math.pi)
+    ln = rng.uniform(2.2, 3.4)
+    d = (math.cos(a) * ln / 2, math.sin(a) * ln / 2)
+    r = rng.uniform(0.18, 0.26)
+    p.rod(BARK, (x - d[0], -(z - d[1]), g + r * 0.7), (x + d[0], -(z + d[1]), g + r * 0.6), r, segments=6, jitter=0.05)
+    p.rod(mix(BARK, MOSS, 0.6), (x - d[0] * 0.7, -(z - d[1] * 0.7), g + r * 1.45),
+          (x + d[0] * 0.4, -(z + d[1] * 0.4), g + r * 1.4), r * 0.45, segments=5)  # moss along the top
+    p.cone(BARK_LIGHT, 6, r * 0.9, r * 0.9, 0.04, loc=(x + d[0], -(z + d[1]), g + r * 0.6),
+           rot=(math.pi / 2, 0, -a + math.pi / 2))
+
+
+def stump(p, x, z, g, rng):
+    r = rng.uniform(0.22, 0.32)
+    p.cone(BARK, 7, r * 1.25, r, 0.45, loc=(x, -z, g + 0.15), jitter=0.05)
+    p.cone(BARK_LIGHT, 7, r, r, 0.03, loc=(x, -z, g + 0.38))
+
+
+def banaba(leaves, x, z, g, rng):
+    tall = rng.uniform(2.4, 3.2)
+    leaves.rod(BARK_LIGHT, (x, -z, g - 0.3), (x, -z, g + tall), 0.2, segments=5, jitter=0.05)
+    col = shade_z(LEAF_DARK, LEAF_MID, g + tall - 1.0, g + tall + 2.0)
+    crowns = []
+    for k in range(3):
+        a = k * 2.1 + rng.uniform(0, 0.5)
+        r = 0.0 if k == 0 else rng.uniform(0.9, 1.3)
+        c = (x + math.cos(a) * r, z + math.sin(a) * r, g + tall + (0.9 if k == 0 else 0.5))
+        size = rng.uniform(1.2, 1.6)
+        leaves.ico(col, size, loc=(c[0], -c[1], c[2]), scale=(1.0, 1.0, 0.8), jitter=0.07)
+        crowns.append((c, size))
+    for c, size in crowns:  # the lilac flower spikes on top of the crown
+        for k in range(7):
+            a = rng.uniform(0, 2 * math.pi)
+            up = rng.uniform(0.3, 0.9)
+            r = size * math.sqrt(max(0.0, 1.0 - up * up)) * 0.95
+            leaves.ico(mix(BANABA_BLOOM, (0.92, 0.82, 0.98), rng.uniform(0, 0.4)), rng.uniform(0.22, 0.34),
+                       loc=(c[0] + math.cos(a) * r, -(c[1] + math.sin(a) * r), c[2] + up * size * 0.8),
+                       scale=(1.0, 1.0, 1.3), sub=0)
+    return g + tall + 2.2
+
+
+def fire_tree(leaves, x, z, g, rng):
+    tall = rng.uniform(3.0, 3.8)
+    top = (x + rng.uniform(-0.3, 0.3), z + rng.uniform(-0.3, 0.3), g + tall)
+    leaves.rod(BARK, (x, -z, g - 0.3), (top[0], -top[1], top[2]), 0.24, segments=6, jitter=0.05)
+    for k in range(5):
+        a = k * 2 * math.pi / 5 + rng.uniform(-0.2, 0.2)
+        end = (top[0] + math.cos(a) * 2.0, top[1] + math.sin(a) * 2.0, top[2] + rng.uniform(0.5, 1.0))
+        leaves.rod(BARK, (top[0], -top[1], top[2] - 0.2), (end[0], -end[1], end[2]), 0.1, segments=4)
+        leaves.ico(shade_z(LEAF_DARK, LEAF_MID, end[2] - 0.6, end[2] + 0.6), rng.uniform(1.2, 1.5),
+                   loc=(end[0], -end[1], end[2] + 0.3), scale=(1.4, 1.4, 0.45), jitter=0.07)
+        leaves.ico(mix(FIRE_BLOOM, (1.0, 0.55, 0.20), rng.uniform(0, 0.5)), rng.uniform(1.0, 1.3),
+                   loc=(end[0], -end[1], end[2] + 0.75), scale=(1.35, 1.35, 0.4), jitter=0.08)
+    leaves.ico(FIRE_BLOOM, 1.5, loc=(top[0], -top[1], top[2] + 1.2), scale=(1.4, 1.4, 0.45), jitter=0.08)
+    return top[2] + 1.6
+
+
+def agoho(leaves, x, z, g, rng):
+    tall = rng.uniform(6.0, 8.5)
+    lean = (rng.uniform(-0.5, 0.5), rng.uniform(-0.5, 0.5))
+    leaves.rod(BARK, (x, -z, g - 0.3), (x + lean[0], -(z + lean[1]), g + tall), 0.14, segments=5, jitter=0.05)
+    tiers = 5
+    for k in range(tiers):
+        t = (k + 1) / (tiers + 1)
+        cx, cz = x + lean[0] * (0.35 + t * 0.65), z + lean[1] * (0.35 + t * 0.65)
+        y = g + tall * (0.35 + t * 0.62)
+        w = 1.3 * (1.0 - t * 0.7)
+        leaves.cone(mix(AGOHO, LEAF_LIGHT, t * 0.35), 7, w, w * 0.25, 1.1, loc=(cx, -cz, y),
+                    rot=(rng.uniform(-0.1, 0.1), rng.uniform(-0.1, 0.1), rng.uniform(0, 3.0)), jitter=0.07)
+    return g + tall + 0.6
+
+
+# The home island's signature plants: sampaguita (the national flower, a low jasmine bush
+# with small white star flowers) and gumamela (hibiscus, a taller shrub with big red or pink
+# five-petal flowers and a yellow stamen).
+GLOSSY_DARK = (0.08, 0.34, 0.15)
+GLOSSY_LIGHT = (0.24, 0.54, 0.22)
+GUMAMELA_REDS = [(0.92, 0.12, 0.16), (0.98, 0.42, 0.55), (0.96, 0.30, 0.12), (0.88, 0.10, 0.30)]
+SAMPAGUITA = (1.0, 0.99, 0.95)
+STAMEN = (1.0, 0.86, 0.25)
+
+
+def _flower(part, c, n, radius, colour, petals=5, rng=None, cup=0.35):
+    """A flat flower facing `n` at point c: `petals` rounded petals round a centre."""
+    n = Vector(n).normalized()
+    u = n.cross(Vector((0, 0, 1)))
+    if u.length < 0.01:
+        u = Vector((1, 0, 0))
+    u.normalize()
+    v = n.cross(u)
+    c = Vector(c)
+    turn = rng.uniform(0, 1.2) if rng else 0.0
+    for k in range(petals):
+        a = turn + k * 2 * math.pi / petals
+        d = u * math.cos(a) + v * math.sin(a)
+        side = u * math.cos(a + math.pi / 2) + v * math.sin(a + math.pi / 2)
+        tip = c + d * radius + n * radius * cup
+        left = c + d * radius * 0.55 + side * radius * 0.42 + n * radius * cup * 0.4
+        right = c + d * radius * 0.55 - side * radius * 0.42 + n * radius * cup * 0.4
+        part.poly(colour, [tuple(c), tuple(left), tuple(tip), tuple(right)], [[0, 1, 2, 3]], kind="two")
+
+
+def gumamela(part, x, z, g, rng, s=1.0):
+    tall = rng.uniform(1.2, 1.7) * s
+    for k in range(3):  # woody stems
+        a = rng.uniform(0, 2 * math.pi)
+        part.rod(BARK, (x, -z, g - 0.1), (x + math.cos(a) * 0.3 * s, -(z + math.sin(a) * 0.3 * s), g + tall * 0.6), 0.04,
+                 segments=4)
+    col = shade_z(GLOSSY_DARK, GLOSSY_LIGHT, g, g + tall + 0.3)
+    blobs = []
+    for k in range(5):
+        a = rng.uniform(0, 2 * math.pi)
+        r = 0.0 if k == 0 else rng.uniform(0.25, 0.45) * s
+        size = rng.uniform(0.38, 0.52) * s
+        c = (x + math.cos(a) * r, z + math.sin(a) * r, g + rng.uniform(0.45, 1.0) * tall)
+        part.ico(col, size, loc=(c[0], -c[1], c[2]), scale=(1.0, 1.0, 0.9), sub=1, jitter=0.08)
+        blobs.append((c, size))
+    red = rng.choice(GUMAMELA_REDS)
+    for k in range(rng.randint(6, 9)):
+        c, size = rng.choice(blobs)
+        a = rng.uniform(0, 2 * math.pi)
+        up = rng.uniform(-0.1, 0.7)
+        d = Vector((math.cos(a) * math.sqrt(1 - up * up), -math.sin(a) * math.sqrt(1 - up * up), up))
+        at = Vector((c[0], -c[1], c[2])) + d * size * 0.98
+        _flower(part, at, d, 0.17 * s, mix(red, (1.0, 0.75, 0.75), rng.uniform(0, 0.15)), 5, rng)
+        part.rod(STAMEN, tuple(at), tuple(at + d * 0.16 * s), 0.012, segments=3)
+        part.ico(STAMEN, 0.025, loc=tuple(at + d * 0.17 * s), sub=0)
+
+
+def sampaguita(part, x, z, g, rng, s=1.0):
+    tall = rng.uniform(0.55, 0.85) * s
+    col = shade_z(GLOSSY_DARK, mix(GLOSSY_LIGHT, LEAF_LIGHT, 0.3), g, g + tall + 0.3)
+    blobs = []
+    for k in range(4):
+        a = rng.uniform(0, 2 * math.pi)
+        r = 0.0 if k == 0 else rng.uniform(0.2, 0.4) * s
+        size = rng.uniform(0.28, 0.4) * s
+        c = (x + math.cos(a) * r, z + math.sin(a) * r, g + rng.uniform(0.35, 0.75) * tall)
+        part.ico(col, size, loc=(c[0], -c[1], c[2]), scale=(1.15, 1.15, 0.85), sub=1, jitter=0.08)
+        blobs.append((c, size))
+    for k in range(rng.randint(14, 20)):
+        c, size = rng.choice(blobs)
+        a = rng.uniform(0, 2 * math.pi)
+        up = rng.uniform(0.15, 0.95)
+        d = Vector((math.cos(a) * math.sqrt(1 - up * up), -math.sin(a) * math.sqrt(1 - up * up), up))
+        at = Vector((c[0], -c[1], c[2])) + d * size * 1.0
+        if rng.random() < 0.25:  # a bud
+            part.ico(SAMPAGUITA, 0.035 * s, loc=tuple(at), scale=(1, 1, 1.5), sub=0)
+        else:
+            _flower(part, at, d, 0.07 * s, SAMPAGUITA, rng.choice([5, 6, 8]), rng, cup=0.15)
+            part.ico(mix(SAMPAGUITA, STAMEN, 0.4), 0.015, loc=tuple(at + d * 0.01), sub=0)
+
+
+class PlantCells:
+    """Small plants grouped by ground cell, each cell its own mesh ("CanopyPlants_i_j": no
+    collision, no grass). The game hides a cell when the camera is far from it, so a view
+    across the whole island does not draw every flower."""
+    SIZE = 16.0
+
+    def __init__(self, seed, prefix="CanopyPlants"):
+        self.parts = {}
+        self.seed = seed
+        self.prefix = prefix
+
+    def at(self, x, z):
+        key = (math.floor(x / self.SIZE), math.floor(z / self.SIZE))
+        if key not in self.parts:
+            self.parts[key] = Part("%s_%d_%d" % (self.prefix, key[0] + 50, key[1] + 50), seed=self.seed + len(self.parts))
+        return self.parts[key]
+
+    def finish(self):
+        for part in self.parts.values():
+            part.finish()
+
+
 def build_island_tahanan():
     step = 0.6
     p = Part("Island", seed=21)
     xs = [-27.0 + i * step for i in range(int(54 / step) + 1)]
-    zs = [-30.0 + i * step for i in range(int(56 / step) + 1)]
+    zs = [-49.8 + i * step for i in range(int(75.8 / step) + 1)]
     index, pts = {}, []
     for j, z in enumerate(zs):
         for i, x in enumerate(xs):
@@ -367,7 +1219,7 @@ def build_island_tahanan():
             near = False
             for a, b in corners:
                 d, grass, sand, point = tahanan_radii(xs[a], zs[b])
-                if d < sand + max(point, 0.0) + 2.6:
+                if d < sand + max(point, 0.0) + 2.6 or north_shape(xs[a], zs[b])[0] < 1.0 + 5.0 / 17.0:
                     near = True
             if not near:
                 continue
@@ -379,6 +1231,8 @@ def build_island_tahanan():
 
     def ground_col(co, nrm):
         x, z, h = co.x, -co.y, co.z
+        if tahanan_in_north(x, z):
+            return north_ground_col(x, z, h, nrm)
         d, grass, sand, point = tahanan_radii(x, z)
         if tahanan_on_point(x, z):
             rock = mix(ROCK_LOW, ROCK_HIGH, 0.35 + 0.3 * math.sin(x * 2.1 + z * 1.4))
@@ -408,25 +1262,31 @@ def build_island_tahanan():
 
     p.poly(ground_col, pts, faces, jitter=0.03)
 
-    # Shallows following the new shore (lighter and wider in the cove).
+    # Shallows following the whole shore (lighter and wider in the cove), in bands from the
+    # palest turquoise at the sand out to the open sea's blue.
+    shore_c = (0.0, -14.0)
+    shore = {}
+
     def shore_r(ag):
-        x, z = math.cos(ag) * 12.0, math.sin(ag) * 12.0
-        _, _, sand, point = tahanan_radii(x, z)
-        return sand + max(point - 0.5, 0.0)
+        key = round(ag, 4)
+        if key not in shore:
+            shore[key] = waterline(tahanan_height, shore_c[0], shore_c[1], ag, 4.0, 80.0, step=0.15)
+        return shore[key]
 
     def shallow_col(co, nrm):
-        ag = math.atan2(-co.y, co.x)
-        r = shore_r(ag)
-        cove = _lobe(ag, TAHANAN_COVE_DIR, 0.3)
-        t = max(0.0, (math.hypot(co.x, co.y) - r - 1.0 - 2.5 * cove) / 5.5)
+        x, z = co.x - shore_c[0], -co.y - shore_c[1]
+        ag = math.atan2(z, x)
+        r = shore_r(round(ag * 140 / (2 * math.pi)) * 2 * math.pi / 140)
+        cove = _lobe(math.atan2(-co.y, co.x), TAHANAN_COVE_DIR, 0.3)
+        t = max(0.0, (math.hypot(x, z) - r - 0.5 - 2.5 * cove) / 7.0)
         return mix(SHALLOW_LIGHT, SHALLOW_MID, t * 1.6) if t < 0.6 else mix(SHALLOW_MID, SEA, (t - 0.6) / 0.4)
-    n = 72
+    n = 140
     ring_pts = []
-    for out in (7.0, 4.5, 2.0, 0.0, -3.0):
+    for out in (9.0, 5.5, 2.5, 0.5, -2.5):
         for i in range(n):
             ag = i * 2 * math.pi / n
             r = shore_r(ag) + out
-            ring_pts.append((r * math.cos(ag), -r * math.sin(ag), -0.05))
+            ring_pts.append((shore_c[0] + r * math.cos(ag), -(shore_c[1] + r * math.sin(ag)), -0.05))
     ring_faces = []
     for ring in range(4):
         o, q = ring * n, (ring + 1) * n
@@ -474,7 +1334,271 @@ def build_island_tahanan():
         p.ico(bush_col, size, loc=(x, -z, y + size * 0.45), scale=(1.1, 1.0, 0.8), jitter=0.08)
         p.ico(bush_col, size * 0.7, loc=(x + 0.4, -z - 0.2, y + size * 0.7), scale=(1.0, 1.0, 0.8),
               jitter=0.08)
+    # Layered rock on the hill's seaward side and two sea stacks off the rocky point.
+    for x, z, size in [(-9.5, -21.5, 0.6), (-3.0, -22.0, 0.5)]:
+        outcrop(p, x, z, tahanan_height(x, z), rng, size)
+    for ag, out, size in [(math.radians(126), 4.5, 0.55), (math.radians(108), 6.0, 0.4)]:
+        r = waterline(tahanan_height, 0, 0, ag, 8.0, 40.0) + out
+        sea_stack(p, math.cos(ag) * r, math.sin(ag) * r, rng, size)
+
+    # The highland: layered rock where the slope breaks, mossy boulders with grass on top,
+    # sea stacks under the cliff, and flowering bushes along the paths.
+    north_rng = random.Random(31)
+    for x, z, size in [(-17.5, -24.0, 0.7), (-6.0, -40.5, 0.8), (-14.5, -36.5, 0.55), (12.5, -33.5, 0.5)]:
+        outcrop(p, x, z, tahanan_height(x, z), north_rng, size)
+
+    def mossy(co, nrm):
+        rock = mix(ROCK_LOW, ROCK_HIGH, 0.4 + 0.25 * math.sin(co.x * 1.3 + co.y))
+        return mix(rock, mix(GRASS_DARK, GRASS, 0.5), _smooth((nrm.z - 0.45) / 0.3))
+    placed = 0
+    while placed < 14:
+        x, z = north_rng.uniform(-18, 16), north_rng.uniform(-42, -14)
+        e, cliff = north_shape(x, z)
+        if e > 0.93 or not tahanan_in_north(x, z) or _north_carve(x, z) > 0.05:
+            continue
+        if any(_line_dist((x, z), path) < 1.6 for path in NORTH_PATHS):
+            continue
+        size = north_rng.uniform(0.45, 1.1)
+        p.ico(mossy, size, loc=(x, -z, tahanan_height(x, z) + size * 0.1),
+              scale=(1.2, north_rng.uniform(0.8, 1.0), north_rng.uniform(0.55, 0.75)), jitter=0.06)
+        placed += 1
+    # The cliff's face: columns of layered rock from the water up to the grass, a little
+    # out of line with each other, so the cliff reads as strata, not a smooth wall.
+    cx, cz = NORTH_C
+    for k in range(9):
+        ag = NORTH_CLIFF_DIR + (k - 4) * 0.12 + north_rng.uniform(-0.03, 0.03)
+        a_dir = (math.cos(ag), math.sin(ag))
+        r = 4.0
+        while r < 40.0 and north_shape(cx + a_dir[0] * r, cz + a_dir[1] * r)[0] < 0.985:
+            r += 0.2
+        x, z = cx + a_dir[0] * (r - 0.5), cz + a_dir[1] * (r - 0.5)
+        top = north_height(cx + a_dir[0] * (r - 1.6), cz + a_dir[1] * (r - 1.6))
+        if top < 3.0:
+            continue
+        y, yaw, w = -0.6, ag + north_rng.uniform(-0.4, 0.4), north_rng.uniform(4.0, 5.8)
+        layer = north_rng.randint(0, 4)
+        while y < top - 0.45:
+            tall = min(north_rng.uniform(0.8, 1.5), top - 0.3 - y)
+            push = north_rng.uniform(-0.35, 0.45)
+            p.box(CLIFF_BANDS[layer % len(CLIFF_BANDS)], (2.4, w, tall),
+                  loc=(x + a_dir[0] * push, -(z + a_dir[1] * push), y + tall / 2),
+                  rot=(north_rng.uniform(-0.06, 0.06), north_rng.uniform(-0.06, 0.06), -yaw + north_rng.uniform(-0.2, 0.2)),
+                  jitter=0.05)
+            if north_rng.random() < 0.3 and y > 1.5:  # grass on a ledge
+                p.box(mix(GRASS_DARK, MOSS, 0.4), (2.0, w * 0.6, 0.18),
+                      loc=(x + a_dir[0] * (push + 0.3), -(z + a_dir[1] * (push + 0.3)), y + tall + 0.05),
+                      rot=(0, 0, -yaw), jitter=0.05)
+            y += tall
+            layer += 1
+            w *= north_rng.uniform(0.92, 1.04)
+    lrng = random.Random(37)
+    for x, z in [(-12.5, -27.5), (5.5, -33.0), (-3.0, -34.5)]:
+        fallen_log(p, x, z, tahanan_height(x, z), lrng)
+    for x, z in [(-9.5, -24.0), (9.0, -31.5), (-1.0, -29.5)]:
+        stump(p, x, z, tahanan_height(x, z), lrng)
+    bush = lambda co, nrm: mix(LEAF_DARK, LEAF_LIGHT, 0.3 + 0.5 * max(0.0, nrm.z))
+    made = 0
+    while made < 16:
+        x, z = lrng.uniform(-18, 16), lrng.uniform(-42, -13)
+        e, cliff = north_shape(x, z)
+        if e > 0.9 or not tahanan_in_north(x, z) or _north_carve(x, z) > 0.05:
+            continue
+        if any(_line_dist((x, z), path) < 1.5 for path in NORTH_PATHS):
+            continue
+        y = tahanan_height(x, z)
+        bloom = lrng.choice([LEAF_BLOSSOM, (1.0, 0.95, 0.85), LEAF_GOLD, (0.80, 0.55, 0.92), FIRE_BLOOM])
+        for b in range(lrng.randint(2, 3)):
+            bx, bz = x + lrng.uniform(-0.7, 0.7), z + lrng.uniform(-0.7, 0.7)
+            size = lrng.uniform(0.4, 0.65)
+            p.ico(bush, size, loc=(bx, -bz, y + size * 0.35), scale=(1.2, 1.0, 0.8), jitter=0.08)
+            for f in range(4):
+                fa = lrng.uniform(0, 2 * math.pi)
+                p.ico(bloom, 0.09, loc=(bx + math.cos(fa) * size * 0.7, -(bz + math.sin(fa) * size * 0.7),
+                      y + size * 0.7 + lrng.uniform(-0.1, 0.1)), sub=0)
+        made += 1
+    for ag, out, size in [(math.radians(-140), 3.5, 0.8), (math.radians(-118), 5.0, 0.6),
+                          (math.radians(-100), 3.0, 0.45)]:
+        r = waterline(tahanan_height, 0.0, -14.0, ag, 4.0, 80.0, step=0.15) + out
+        sea_stack(p, math.cos(ag) * r, -14.0 + math.sin(ag) * r, north_rng, size)
+    for path in NORTH_PATHS:
+        for k in range(len(path) - 1):
+            (x0, z0), (x1, z1) = path[k], path[k + 1]
+            for t in (0.3, 0.75):
+                side = 1.0 if north_rng.random() < 0.5 else -1.0
+                dx, dz = x1 - x0, z1 - z0
+                ln = math.hypot(dx, dz) or 1.0
+                x = x0 + dx * t - dz / ln * 1.6 * side
+                z = z0 + dz * t + dx / ln * 1.6 * side
+                if not tahanan_in_north(x, z) or _north_carve(x, z) > 0.05:
+                    continue
+                y = tahanan_height(x, z)
+                size = north_rng.uniform(0.45, 0.7)
+                bush = lambda co, nrm: mix(LEAF_DARK, LEAF_LIGHT, 0.3 + 0.5 * max(0.0, nrm.z))
+                p.ico(bush, size, loc=(x, -z, y + size * 0.4), scale=(1.2, 1.0, 0.8), jitter=0.08)
+                bloom = north_rng.choice([LEAF_BLOSSOM, (1.0, 0.95, 0.85), LEAF_GOLD, (0.80, 0.55, 0.92)])
+                for f in range(5):
+                    fa = north_rng.uniform(0, 2 * math.pi)
+                    p.ico(bloom, 0.09, loc=(x + math.cos(fa) * size * 0.75, -(z + math.sin(fa) * size * 0.75),
+                          y + size * 0.75 + north_rng.uniform(-0.1, 0.1)), sub=0)
     p.finish()
+
+    # The landmark: a wide acacia on top of the hill, and a few small trees round it.
+    leaves = Part("Canopy", seed=23)
+    lx, lz = TAHANAN_TREE
+    acacia(leaves, lx, lz, tahanan_height(lx, lz), 0.85, LEAF_MID, seed=4)
+    print("LANDMARK tahanan", lx, round(tahanan_height(lx, lz), 2), lz)
+    for x, z, kind in [(-11.0, -12.5, "mango"), (-2.5, -17.5, "round"), (-10.0, -17.0, "round")]:
+        tree(p, leaves, x, z, tahanan_height(x, z), rng, kind)
+    # The highland's woods: trees in clusters (not one by one), mostly greens of a few shades,
+    # each cluster with one warm tree (gold, orange or blossom) that catches the eye.
+    trunks = [[-11.0, -12.5, 0.6], [-2.5, -17.5, 0.5], [-10.0, -17.0, 0.5]]
+    clusters = [(-15.5, -31.0, 6, LEAF_GOLD), (11.5, -28.5, 5, LEAF_ORANGE), (2.0, -37.5, 6, LEAF_BLOSSOM),
+                (-6.5, -21.5, 3, None), (13.0, -16.0, 3, LEAF_GOLD), (-17.0, -19.5, 4, LEAF_ORANGE)]
+    trng = random.Random(33)
+    for cx, cz, count, warm in clusters:
+        done, tries = 0, 0
+        while done < count and tries < 80:
+            tries += 1
+            ang = trng.uniform(0, 2 * math.pi)
+            r = trng.uniform(0.0, 4.5)
+            x, z = cx + math.cos(ang) * r, cz + math.sin(ang) * r
+            e, cliff = north_shape(x, z)
+            if not tahanan_in_north(x, z) or e > 0.9 or _north_carve(x, z) > 0.02:
+                continue
+            if any(_line_dist((x, z), path) < 2.2 for path in NORTH_PATHS + TAHANAN_PATHS):
+                continue
+            if any(math.hypot(x - tx, z - tz) < 2.6 for tx, tz, _ in trunks):
+                continue
+            kind = trng.choices(["round", "mango", "umbrella"], [55, 30, 15])[0]
+            g = tahanan_height(x, z)
+            if done == 0 and warm == LEAF_ORANGE:
+                fire_tree(leaves, x, z, g, trng)
+            elif done == 0 and warm == LEAF_BLOSSOM:
+                banaba(leaves, x, z, g, trng)
+            elif done == 1 and warm is not None and count >= 5:
+                banaba(leaves, x, z, g, trng)  # a second flowering tree in the big clusters
+            else:
+                tree(p, leaves, x, z, g, trng, kind, warm if done == 0 else None)
+            trunks.append([round(x, 2), round(z, 2), 0.5])
+            done += 1
+
+    # The ground layer: ferns in the woods, gabi by the water, reeds round the pond.
+    prng = random.Random(35)
+    cells = PlantCells(50)
+
+    def free(x, z, clear=1.2, wet_ok=False):
+        e, cliff = north_shape(x, z)
+        if not tahanan_in_north(x, z) or e > 0.93:
+            return False
+        if not wet_ok and _north_carve(x, z) > 0.05:
+            return False
+        if any(_line_dist((x, z), path) < clear for path in NORTH_PATHS + TAHANAN_PATHS):
+            return False
+        return all(math.hypot(x - tx, z - tz) > 0.8 for tx, tz, _ in trunks)
+    for cx, cz, count, warm in clusters:
+        for k in range(count + 3):
+            a, r = prng.uniform(0, 2 * math.pi), prng.uniform(0.5, 5.5)
+            x, z = cx + math.cos(a) * r, cz + math.sin(a) * r
+            if free(x, z):
+                fern(cells.at(x, z), x, z, tahanan_height(x, z), prng, prng.uniform(0.8, 1.2))
+    px, pz, pr = NORTH_POND
+    for k in range(10):
+        a = k * 2 * math.pi / 10 + prng.uniform(-0.2, 0.2)
+        r = pr + prng.uniform(0.6, 1.3)
+        x, z = px + math.cos(a) * r, pz + math.sin(a) * r
+        if _line_dist((x, z), NORTH_STREAM[1:]) < 1.0 or not free(x, z, 1.0, True):
+            continue
+        if k % 2 == 0:
+            reeds(cells.at(x, z), x, z, tahanan_height(x, z), prng)
+        else:
+            gabi(cells.at(x, z), x, z, tahanan_height(x, z), prng)
+    for k in range(len(NORTH_STREAM) - 1):
+        (x0, z0), (x1, z1) = NORTH_STREAM[k], NORTH_STREAM[k + 1]
+        dx, dz = x1 - x0, z1 - z0
+        ln = math.hypot(dx, dz) or 1.0
+        side = 1.0 if k % 2 == 0 else -1.0
+        x, z = x0 + dx * 0.5 - dz / ln * 1.6 * side, z0 + dz * 0.5 + dx / ln * 1.6 * side
+        if free(x, z, 1.0, True):
+            gabi(cells.at(x, z), x, z, tahanan_height(x, z), prng, 0.9)
+    # Vines down the cliff's face, from its grassy edge.
+    ncx, ncz = NORTH_C
+    for k in range(15):
+        ag = NORTH_CLIFF_DIR + (k - 7) * 0.075 + prng.uniform(-0.03, 0.03)
+        r = 4.0
+        while r < 40.0 and north_shape(ncx + math.cos(ag) * r, ncz + math.sin(ag) * r)[0] < 0.985:
+            r += 0.2
+        top = north_height(ncx + math.cos(ag) * (r - 1.2), ncz + math.sin(ag) * (r - 1.2))
+        if top < 4.0:
+            continue
+        x, z = ncx + math.cos(ag) * (r + 0.9), ncz + math.sin(ag) * (r + 0.9)
+        vine(leaves, x, z, top - 0.1, prng.uniform(top * 0.3, top * 0.6), prng)
+    # Agoho trees on the north-east beach, by the stream's mouth.
+    placed = 0
+    for k in range(40):
+        if placed >= 5:
+            break
+        x, z = prng.uniform(8.0, 20.0), prng.uniform(-36.0, -15.0)
+        e, cliff = north_shape(x, z)
+        metres = (e - 1.0) * 17.0
+        if not (0.2 < metres < 1.8) or not tahanan_in_north(x, z) or _line_dist((x, z), NORTH_STREAM) < 2.0:
+            continue
+        if any(math.hypot(x - tx, z - tz) < 2.5 for tx, tz, _ in trunks):
+            continue
+        agoho(leaves, x, z, tahanan_height(x, z), prng)
+        trunks.append([round(x, 2), round(z, 2), 0.35])
+        placed += 1
+
+    # The signature plants: gumamela and sampaguita in the village's yards and along the
+    # highland's paths (never on a path, a prop, or where someone stands to talk).
+    srng = random.Random(41)
+    village_props = [(-4, -3, 3.4), (11.5, 2, 2.5), (11, 4.6, 2.0), (3, 5, 2.0), (5, -6, 1.2), (-8, 5, 1.2),
+                     (8, -10, 1.2), (-11.5, -4, 1.2), (-3, 8, 1.2), (0.6, -4.6, 2.2), (3.6, -4.1, 1.6),
+                     (-7.5, -0.8, 2.6), (6, -1.5, 2.6), (10.8, -0.8, 2.2), (-6.8, 2.6, 2.0), (-1.4, 0.4, 1.6),
+                     (1.6, 3.4, 1.4), (-4, -0.9, 1.8), (-5.3, -1.4, 1.0), (-2.7, -1.4, 1.0), (-6.0, -14.6, 2.5)]
+
+    def yard(x, z, clear=1.6):
+        if any(math.hypot(x - px, z - pz) < pr + 0.8 for px, pz, pr in village_props):
+            return False
+        if any(_line_dist((x, z), path) < clear for path in NORTH_PATHS + TAHANAN_PATHS):
+            return False
+        if any(math.hypot(x - tx, z - tz) < 1.6 for tx, tz, _ in trunks):
+            return False
+        if tahanan_in_north(x, z):
+            e, cliff = north_shape(x, z)
+            return e < 0.9 and _north_carve(x, z) < 0.02 and north_rise(x, z) < 6.0
+        d, grass, sand, point = tahanan_radii(x, z)
+        return d < grass - 0.8 and abs(_tahanan_south(x, z) - 1.25) < 0.02  # the village's flat grass
+
+    def plant_along(count, kind, area, s):
+        done, tries = 0, 0
+        while done < count and tries < 600:
+            tries += 1
+            x, z = srng.uniform(area[0], area[1]), srng.uniform(area[2], area[3])
+            if not yard(x, z):
+                continue
+            g = tahanan_height(x, z)
+            if kind == "gumamela":
+                gumamela(cells.at(x, z), x, z, g, srng, s)
+                trunks.append([round(x, 2), round(z, 2), 0.55])
+            else:
+                sampaguita(cells.at(x, z), x, z, g, srng, s)
+                trunks.append([round(x, 2), round(z, 2), 0.45])
+            done += 1
+    plant_along(6, "gumamela", (-10, 9, -9, 6), 1.0)        # the village
+    plant_along(8, "sampaguita", (-10, 9, -9, 6), 1.0)
+    plant_along(9, "gumamela", (-16, 14, -38, -12), 1.1)    # the highland
+    plant_along(12, "sampaguita", (-16, 14, -38, -12), 1.0)
+    leaves.finish()
+    cells.finish()
+    # Where the trunks stand, for the child's ground check (home_island.gd keeps it out of them).
+    import json
+    out = os.path.normpath(os.path.join(os.path.abspath(sys.argv[sys.argv.index("--") + 1]), "..", "..",
+                                        "data", "home_trees.json"))
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump({"note": "Made by tools/blender/make_models.py (build_island_tahanan): x, z, radius.",
+                   "trunks": trunks}, f, separators=(",", ":"))
+    print("wrote", out, len(trunks), "trunks")
+    foam_ring(lambda ag: waterline(tahanan_height, 0.0, -14.0, ag, 4.0, 80.0, step=0.15), 0.0, -14.0, n=150)
 
     # Water in the tide pools (no collision in Godot: named Water).
     w = Part("Water", seed=22)
@@ -489,6 +1613,39 @@ def build_island_tahanan():
             ring.append((px + r * math.cos(a), -(pz + r * math.sin(a)), level))
         w.poly(lambda co, nrm: mix(WATER_LIGHT, WATER_DEEP, 0.4), ring,
                [[0, 1 + (i + 1) % 14, 1 + i] for i in range(14)], kind="two")
+    # The highland's pond, and the stream from it to the east beach.
+    px, pz, pr = NORTH_POND
+    level = tahanan_height(px, pz) + 0.5  # the stream's mouth is lower: the pond spills into it
+    ring = [(px, -pz, level)]
+    for i in range(20):
+        a = i * 2 * math.pi / 20
+        r = (pr + 0.9) * (1.0 + 0.08 * math.sin(3 * a + 1.0))
+        ring.append((px + r * math.cos(a), -(pz + r * math.sin(a)), level))
+    w.poly(lambda co, nrm: mix(WATER_LIGHT, WATER_DEEP, 0.55 - 0.4 * min(1.0, math.hypot(co.x - px, co.y + pz) / (pr + 0.9))),
+           ring, [[0, 1 + (i + 1) % 20, 1 + i] for i in range(20)], kind="two")
+    samples = []
+    for k in range(len(NORTH_STREAM) - 1):
+        (x0, z0), (x1, z1) = NORTH_STREAM[k], NORTH_STREAM[k + 1]
+        steps = max(2, int(math.hypot(x1 - x0, z1 - z0) / 0.8))
+        for t in range(steps):
+            samples.append((x0 + (x1 - x0) * t / steps, z0 + (z1 - z0) * t / steps))
+    samples.append(NORTH_STREAM[-1])
+    pts, faces, prev = [], [], level
+    for i, (x, z) in enumerate(samples):
+        nx, nz = samples[min(i + 1, len(samples) - 1)]
+        bx, bz = samples[max(i - 1, 0)]
+        dx, dz = nx - bx, nz - bz
+        ln = math.hypot(dx, dz) or 1.0
+        y = min(prev, tahanan_height(x, z) + 0.2)  # the water only runs downhill
+        y = max(y, -0.04)
+        prev = y
+        for side in (-0.85, 0.85):
+            pts.append((x - dz / ln * side, -(z + dx / ln * side), y))
+        if i > 0:
+            o = (i - 1) * 2
+            faces.append([o, o + 1, o + 3, o + 2])
+    w.poly(lambda co, nrm: mix(WATER_LIGHT, WATER_DEEP, 0.35), pts, faces, kind="two")
+    lily_pads(w, px, pz, pr, level, random.Random(39))
     w.finish()
 
     # Check: every prop of home_island.tscn still stands where the scene puts it.
@@ -496,7 +1653,7 @@ def build_island_tahanan():
              "Player": (3, 5, 1.25), "Palm1": (5, -6, 1.25), "Palm2": (-8, 5, 1.25),
              "Palm3": (8, -10, 1.0), "Palm4": (-11.5, -4, 1.0), "Palm5": (-3, 8, 1.25),
              "Garden": (0.6, -4.6, 1.25), "Pump": (3.6, -4.1, 1.25), "Banana": (-7.5, -0.8, 1.25),
-             "Hammock": (6, -1.5, 1.25), "NetRack": (10.8, -0.8, 1.0), "Coop": (-6.8, 2.6, 1.25),
+             "Hammock": (6, -1.5, 1.25), "NetRack": (10.8, -0.8, 1.2), "Coop": (-6.8, 2.6, 1.25),
              "MedalStand": (-1.4, 0.4, 1.25), "Signpost": (1.6, 3.4, 1.25)}
     for name, (x, z, want) in props.items():
         got = tahanan_height(x, z)
@@ -550,6 +1707,7 @@ def build_signpost():
 BUKAL_HILL = (-8.0, -7.0)      # hill centre
 BUKAL_HILL_R = 8.0
 BUKAL_HILL_H = 4.5
+BUKAL_TREE = (-10.5, -9.0)     # the big tree on the hill (IslandLooks.LANDMARKS)
 BUKAL_SOURCE = (-4.6, -3.9)    # where the spring comes out of the hill
 BUKAL_POOL = (-2.5, -1.0)
 BUKAL_POOL_R = 1.8
@@ -742,7 +1900,18 @@ def build_island_bukal():
         for x in (bx - 1.5, bx, bx + 1.5):
             p.rod(BAMBOO_NODE, (x, -bz + side, 1.1), (x, -bz + side, 1.85), 0.05)
         p.rod(BAMBOO_A, (bx - 1.5, -bz + side, 1.82), (bx + 1.5, -bz + side, 1.82), 0.05)
+    for ag, out, size in [(math.radians(-150), 5.0, 0.6), (math.radians(-125), 7.0, 0.45)]:
+        r = waterline(bukal_height, 0, 0, ag, 8.0, 40.0) + out
+        sea_stack(p, math.cos(ag) * r, math.sin(ag) * r, rng, size)
     p.finish()
+
+    # The landmark: a big mango-green acacia on the spring's hill.
+    leaves = Part("Canopy", seed=24)
+    lx, lz = BUKAL_TREE
+    acacia(leaves, lx, lz, bukal_height(lx, lz), 0.8, LEAF_YELLOW, seed=6)
+    print("LANDMARK bukal", lx, round(bukal_height(lx, lz), 2), lz)
+    leaves.finish()
+    foam_ring(lambda ag: waterline(bukal_height, 0, 0, ag, 8.0, 40.0))
 
     # Water: the pool, the stream and the little fall from the spring (no collision in Godot).
     w = Part("Water", seed=12)
@@ -964,6 +2133,8 @@ def loro_road():
 def build_island_loro():
     import json
     import numpy as np
+    global BAMBOO_CELLS
+    BAMBOO_CELLS = PlantCells(seed=60, prefix="CanopyBamboo")
 
     samples, road_h, zones = loro_road()
     sx = np.array([p[0] for p in samples])
@@ -1145,6 +2316,20 @@ def build_island_loro():
     # round them in the hub); the leaves get no collision.
     leaves = Part("Canopy", seed=22)
     tops = []
+    # The landmark balete: the highest spot near the peak well clear of the road and water.
+    spots = [(LORO_PEAK[0] + i * 2.0, LORO_PEAK[1] + j * 2.0) for i in range(-15, 16) for j in range(-15, 16)]
+    sd, _ = nearest(np.array([q[0] for q in spots]), np.array([q[1] for q in spots]))
+    best = None
+    for (x, z), rd in zip(spots, sd):
+        if rd < 13.0 or _line_dist((x, z), LORO_RIVER) < 7 or _line_dist((x, z), LORO_FALL) < 7 \
+                or math.hypot(x - px2, z - pz2) < 9 or math.hypot(x - LORO_POOL[0], z - LORO_POOL[1]) < 9:
+            continue
+        h = ground(x, z)
+        if best is None or h > best[2]:
+            best = (x, z, h)
+    bx2, bz2, bg = best
+    balete(leaves, bx2, bz2, bg, 1.0, seed=3)
+    print("LANDMARK loro", round(bx2, 2), round(bg, 2), round(bz2, 2))
     candidates = []
     for j in range(-22, 23):
         for i in range(-36, 6):
@@ -1159,7 +2344,7 @@ def build_island_loro():
                 continue
             if any(math.hypot(x - cx2, z - cz2) < r for cx2, cz2, r in LORO_CLEAR):
                 continue
-            if _line_dist((x, z), LORO_RIVER) < 3.2 or _line_dist((x, z), LORO_STREAM) < 2.6                     or _line_dist((x, z), LORO_FALL) < 2.4 or math.hypot(x - LORO_POOL[0], z - LORO_POOL[1]) < 5.0                     or math.hypot(x - px2, z - pz2) < 3.0:
+            if _line_dist((x, z), LORO_RIVER) < 3.2 or _line_dist((x, z), LORO_STREAM) < 2.6                     or _line_dist((x, z), LORO_FALL) < 2.4 or math.hypot(x - LORO_POOL[0], z - LORO_POOL[1]) < 5.0                     or math.hypot(x - px2, z - pz2) < 3.0 or math.hypot(x - bx2, z - bz2) < 8.0:
                 continue
             candidates.append((x, z))
     cd, ci = nearest(np.array([c[0] for c in candidates]), np.array([c[1] for c in candidates]))
@@ -1180,21 +2365,32 @@ def build_island_loro():
         if rd < (9.5 if sharp > math.radians(120) else 5.8):
             continue
         g = ground(x, z)
-        tall = rng.uniform(2.6, 4.2)
-        p.rod(mix(TRUNK_LOW, WOOD_DARK, 0.4), (x, -z, g - 0.3), (x, -z, g + tall), rng.uniform(0.15, 0.24),
-              segments=5, jitter=0.05)
-        size = rng.uniform(1.3, 2.0)
-        green = rng.choice([LEAF_DARK, LEAF_MID, LEAF_LIGHT])
-        leaves.ico(shade_z(LEAF_DARK, green, g + tall - size, g + tall + size), size,
-                   loc=(x, -z, g + tall + size * 0.35), scale=(1.0, 1.0, 0.8), jitter=0.08)
-        ang = rng.uniform(0, 2 * math.pi)
-        s2 = size * rng.uniform(0.55, 0.75)
-        leaves.ico(shade_z(LEAF_DARK, green, g + tall - size, g + tall + size), s2,
-                   loc=(x + math.cos(ang) * size * 0.75, -(z + math.sin(ang) * size * 0.75),
-                        g + tall + rng.uniform(-0.1, 0.5)), scale=(1.0, 1.0, 0.8), jitter=0.08)
+        # Near the road only the smaller kinds, so the run's camera sees past them.
+        kind = "round" if rd < 9.0 and rng.random() < 0.5 else None
+        top = tree(p, leaves, x, z, g, rng, kind)
         if rd < 10.0:
-            tops.append((x, z, g + tall + size * 1.15))
+            tops.append((x, z, top))
     print("trees", len(candidates), "candidates")
+
+    # Cliffs: layered rock outcrops on the mountain and the hills, away from the road.
+    crops = [(x, z) for x in range(-104, -10, 5) for z in range(-56, 57, 5)]
+    cd2, _ = nearest(np.array([float(c[0]) for c in crops]), np.array([float(c[1]) for c in crops]))
+    placed = 0
+    for (x, z), rd in zip(crops, cd2):
+        x, z = x + rng.uniform(-1.5, 1.5), z + rng.uniform(-1.5, 1.5)
+        if loro_lift(x, z) < 0.3 or rd < 8.5 or rng.random() > 0.3:
+            continue
+        if _line_dist((x, z), LORO_RIVER) < 5 or _line_dist((x, z), LORO_STREAM) < 4 or _line_dist((x, z), LORO_FALL) < 5 \
+                or math.hypot(x - bx2, z - bz2) < 9 or math.hypot(x - px2, z - pz2) < 6:
+            continue
+        outcrop(p, x, z, ground(x, z), rng, rng.uniform(0.8, 1.3))
+        placed += 1
+    print("outcrops", placed)
+    # Sea stacks off the west and north coasts (not the village side).
+    for k in range(10):
+        ag = math.radians(100 + k * 17 + rng.uniform(-5, 5))
+        r = loro_shore(ag) + rng.uniform(4.0, 9.0)
+        sea_stack(p, LORO_CENTRE[0] + math.cos(ag) * r, LORO_CENTRE[1] + math.sin(ag) * r, rng, rng.uniform(0.8, 1.3))
 
     # Parrots (loro) on treetops near the road, so the runner sees them.
     colours = [((0.88, 0.20, 0.16), (0.20, 0.55, 0.85)), ((0.25, 0.70, 0.25), (0.95, 0.80, 0.20)),
@@ -1235,6 +2431,10 @@ def build_island_loro():
         bpy.data.objects.remove(obj)
     p.finish()
     leaves.finish()
+    BAMBOO_CELLS.finish()
+    BAMBOO_CELLS = None
+    foam_ring(lambda ag: waterline(loro_land, LORO_CENTRE[0], LORO_CENTRE[1], ag, 40.0, 80.0, 0.2),
+              LORO_CENTRE[0], LORO_CENTRE[1], n=180)
 
     # Water: the river, the falls, the pool and the stream to the south beach.
     w = Part("Water", seed=12)
@@ -1598,39 +2798,101 @@ def build_raft():
 
 # ---------------------------------------------------------------- plants, rocks
 
+PALM_TRUNK = (0.72, 0.60, 0.46)
+PALM_TRUNK_DARK = (0.52, 0.42, 0.32)
+PALM_LEAF_BASE = (0.42, 0.58, 0.22)
+PALM_LEAF_TIP = (0.82, 0.90, 0.42)
+PALM_LEAF_OLD = (0.72, 0.66, 0.30)
+# Four trunk shapes (Blender x is the way the palm leans): height, then the trunk's centre
+# line as a function of t (0 at the foot, 1 at the crown).
+PALM_SHAPES = {
+    "PalmA": lambda t: (0.35 * t * t, 5.4 * t),                                   # nearly straight
+    "PalmB": lambda t: (0.25 * math.sin(t * math.pi) + 0.55 * t * t, 6.1 * t),    # tall, a soft bend
+    "PalmC": lambda t: (2.7 * math.sin(t * math.pi / 2) ** 0.8, 4.5 * t ** 1.45), # low and leaning far out
+    "PalmD": lambda t: (0.55 * math.sin(t * math.pi * 1.3), 5.2 * t),             # an S-curve
+}
+
+
+def palm(p, shape, rng):
+    """A coconut palm: a curved ringed trunk and a full crown of arching, drooping fronds
+    with hanging leaflets (each leaflet one triangle), and coconuts under the crown."""
+    line = PALM_SHAPES[shape]
+    rings, sides = 14, 7
+    pts, faces = [], []
+    for i in range(rings + 1):
+        t = i / rings
+        x, z = line(t)
+        t2 = min(1.0, t + 0.02)
+        dx, dz = line(t2)[0] - x, line(t2)[1] - z
+        ln = math.hypot(dx, dz) or 1.0
+        nx, nz = -dz / ln, dx / ln            # across the trunk, in the lean's plane
+        r = 0.24 - 0.09 * t + (0.08 * (1 - t) ** 6)   # a wider foot
+        for k in range(sides):
+            a = k * 2 * math.pi / sides
+            pts.append((x + nx * math.cos(a) * r, math.sin(a) * r, z + nz * math.cos(a) * r))
+    for i in range(rings):
+        for k in range(sides):
+            a0, a1 = i * sides + k, i * sides + (k + 1) % sides
+            faces.append([a0, a1, a1 + sides, a0 + sides])
+    top_x, top_z = line(1.0)
+    p.poly(lambda co, n: mix(PALM_TRUNK_DARK, PALM_TRUNK, 0.55 + 0.45 * math.sin(co.z * 9.0)), pts, faces, jitter=0.04)
+    top = Vector((top_x, 0.0, top_z))
+    p.ico(mix(PALM_LEAF_BASE, PALM_TRUNK_DARK, 0.4), 0.3, loc=tuple(top), scale=(1, 1, 0.8), jitter=0.05)
+    for k in range(4):
+        a = k * 1.7 + rng.uniform(0, 0.5)
+        p.ico(rng.choice([COCONUT, COCONUT_GREEN]), 0.15,
+              loc=(top.x + math.cos(a) * 0.22, math.sin(a) * 0.22, top.z - 0.28), jitter=0.06)
+
+    n_fronds = 20
+    golden = math.pi * (3 - math.sqrt(5))
+    for f in range(n_fronds):
+        age = f / (n_fronds - 1)              # 0: young, pointing up; 1: old, hanging
+        az = f * golden + rng.uniform(-0.15, 0.15)
+        elev = math.radians(65 - 95 * age + rng.uniform(-8, 8))
+        length = rng.uniform(2.3, 3.0) * (0.75 if age < 0.15 else 1.0)
+        bend = rng.uniform(0.9, 1.4) * (1.0 + age * 0.6)   # how much it droops along its length
+        old = age > 0.85 and rng.random() < 0.6
+        base_c = mix(PALM_LEAF_BASE, PALM_LEAF_OLD, 0.7) if old else PALM_LEAF_BASE
+        tip_c = PALM_LEAF_OLD if old else mix(PALM_LEAF_TIP, PALM_LEAF_BASE, rng.uniform(0, 0.25))
+        steps = 9
+        d = Vector((math.cos(az) * math.cos(elev), math.sin(az) * math.cos(elev), math.sin(elev)))
+        spine = [top + d * 0.15]
+        for i in range(steps):
+            d = (d + Vector((0, 0, -bend * length / steps * 0.55))).normalized()
+            spine.append(spine[-1] + d * (length / steps))
+        rach = []
+        for i in range(steps):  # the midrib: a thin strip
+            a, b = spine[i], spine[i + 1]
+            tg = (b - a).normalized()
+            side = tg.cross(Vector((0, 0, 1)))
+            if side.length < 0.01:
+                side = Vector((1, 0, 0))
+            side.normalize()
+            w = 0.03 * (1 - i / steps)
+            rach.append((a, b, tg, side, w))
+            p.poly(base_c, [tuple(a + side * w), tuple(b + side * w * 0.8), tuple(b - side * w * 0.8), tuple(a - side * w)],
+                   [[0, 1, 2, 3]], kind="two")
+        for i, (a, b, tg, side, w) in enumerate(rach):
+            t = (i + 0.5) / steps
+            leaf = length * 0.42 * math.sin(math.pi * min(1.0, 0.15 + t * 0.95)) ** 0.6 + 0.06
+            down = Vector((0, 0, -1))
+            for sgn in (1, -1):
+                for layer in (0, 1):  # two rows of leaflets: one hanging, one more level
+                    hang = 0.9 if layer == 0 else 0.35
+                    out = (side * sgn * (1.0 - hang * 0.4) + down * hang + tg * 0.35).normalized()
+                    tip = a + (b - a) * 0.5 + out * leaf * (1.0 if layer == 0 else 0.8)
+                    col = lambda co, n, a=a, base_c=base_c, tip_c=tip_c, leaf=leaf: mix(
+                        base_c, tip_c, min(1.0, (co - a).length / leaf))
+                    p.poly(col, [tuple(a), tuple(b), tuple(tip)], [[0, 1, 2]], kind="two", jitter=0.06)
+
+
 def build_palm():
-    """Leaning coconut palm with a ringed trunk and serrated fronds. Origin at the ground."""
-    p = Part("Palm", seed=12)
-    seg = 0.6
-    for i in range(6):
-        r = 0.22 - i * 0.016
-        x = 0.02 * i * i
-        z = seg / 2 + i * seg
-        p.cone(shade_z(TRUNK_LOW, TRUNK_HIGH, z - seg / 2, z + seg / 2), 6, r, r - 0.016, seg,
-               loc=(x, 0, z))
-    top = (0.5, 0.0, 3.6)
-    p.ico(FROND_BASE, 0.28, loc=top, jitter=0.05)
-    length = 2.4
-    steps = 8
-    for k in range(8):
-        pts, faces = [], []
-        for s in range(steps + 1):
-            t = s / steps
-            x, z = t * length, 0.35 * t - 1.15 * t * t
-            w = 0.42 * math.sin(math.pi * min(t * 1.1, 1.0)) ** 0.7 * (1.0 if s % 2 else 0.62) + 0.02
-            pts += [(x, w, z), (x, 0.0, z + 0.07 * (1 - t)), (x, -w, z)]
-        for s in range(steps):
-            a = s * 3
-            faces.append([a, a + 3, a + 4, a + 1])
-            faces.append([a + 1, a + 4, a + 5, a + 2])
-        ang = k * 2 * math.pi / 8 + 0.3
-        tilt = 0.15 if k % 2 else -0.1
-        p.poly(lambda co, n: mix(FROND_BASE, FROND_TIP,
-                                 math.dist((co.x, co.y, co.z), top) / length),
-               pts, faces, loc=top, rot=(tilt, 0, ang), jitter=0.05, kind="two")
-    for (dx, dy), c in zip(((0.18, 0.1), (-0.12, 0.16), (0.02, -0.18)), (COCONUT, COCONUT_GREEN, COCONUT)):
-        p.ico(c, 0.15, loc=(top[0] + dx, dy, top[2] - 0.3), jitter=0.06)
-    p.finish()
+    """Coconut palms in four trunk shapes, each its own mesh (PalmA-D) at the origin;
+    scenes/world/props/palm_tree.tscn shows one of them, picked by where the palm stands."""
+    for k, shape in enumerate(PALM_SHAPES):
+        p = Part(shape, seed=12 + k)
+        palm(p, shape, random.Random(70 + k))
+        p.finish()
 
 
 def build_rock():
@@ -1938,6 +3200,7 @@ def build_kubo_upgrade():
 MODELS = [
     ("island_home", build_island),
     ("island_tahanan", build_island_tahanan),
+    ("far_range", build_far_range),
     ("medal_stand", build_medal_stand),
     ("signpost", build_signpost),
     ("island_bukal", build_island_bukal),

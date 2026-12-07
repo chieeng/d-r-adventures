@@ -108,7 +108,7 @@ static func _hull() -> MeshInstance3D:
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
-	mat.roughness = 1.0
+	Toon.shade(mat)
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mesh.material_override = mat
 	return mesh
@@ -125,6 +125,8 @@ static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector
 static func _rod(from: Vector3, to: Vector3, radius: float, colour: Color) -> MeshInstance3D:
 	var rod := MeshInstance3D.new()
 	var cylinder := CylinderMesh.new()
+	cylinder.radial_segments = 8
+	cylinder.rings = 1
 	cylinder.top_radius = radius
 	cylinder.bottom_radius = radius
 	cylinder.height = from.distance_to(to)
@@ -153,7 +155,7 @@ static func _sail(points: Array, colour: Color) -> MeshInstance3D:
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
-	mat.roughness = 1.0
+	Toon.shade(mat)
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	cloth.material_override = mat
 	return cloth
@@ -162,5 +164,5 @@ static func _sail(points: Array, colour: Color) -> MeshInstance3D:
 static func _flat(colour: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = colour
-	mat.roughness = 1.0
+	Toon.shade(mat)
 	return mat

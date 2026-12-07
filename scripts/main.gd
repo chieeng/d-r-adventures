@@ -18,7 +18,23 @@ var _isla_ko: Control
 
 
 func _ready() -> void:
+	if OS.has_feature("mobile"):
+		_phone_quality()
 	show_start()
+
+
+## Phones (Android 8, 2 GB): the glow pass is the costliest effect, so it goes; the 3D world
+## draws at 75 % of the screen's pixels (the menus and text stay sharp); and the frame rate
+## holds at 60, so 90/120 Hz screens do not run the phone hot and then stutter. Far away,
+## meshes switch to the lighter levels of detail Godot made for them on import a little
+## sooner (a change of under 4 pixels on screen), so far islands cost less; near models
+## are drawn in full.
+func _phone_quality() -> void:
+	var env: Environment = load("res://assets/materials/day_environment.tres")
+	env.glow_enabled = false
+	get_viewport().scaling_3d_scale = 0.75
+	get_viewport().mesh_lod_threshold = 4.0
+	Engine.max_fps = 60
 
 
 func show_start() -> void:

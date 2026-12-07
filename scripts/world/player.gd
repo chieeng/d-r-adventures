@@ -1,11 +1,17 @@
 extends Node3D
 ## The learner's child character (REQ-102, GDD 6.2). Walks with the virtual joystick
 ## (arrow keys also work when testing on a computer), faces the way it moves and plays
-## its walk animation (idle when it stands). It stays on dry ground and walks around anything with "block_radius".
+## its walk animation (idle when it stands). It stays on dry ground, does not climb or step
+## off cliffs, and walks around anything with "block_radius".
 
 @export var speed := 4.0
 @export var body_radius := 0.35
 @export var min_ground_height := 0.7  ## lower ground is sea or wet sand: not walkable
+
+## Ground steeper than this (rise per metre walked) stops the child, up or down: cliffs
+## and steep banks. MAX_STEP lets it over small edges (the dock's boards, a kerb of sand).
+const MAX_SLOPE := 1.5
+const MAX_STEP := 0.15
 
 var joystick_direction := Vector2.ZERO  ## set by the joystick; y points down the screen
 var camera: Camera3D
@@ -31,7 +37,8 @@ func _process(delta: float) -> void:  # every drawn frame, so the camera follows
 	for candidate in [start + step, start + Vector3(step.x, 0, 0), start + Vector3(0, 0, step.z)]:
 		var target := _push_out_of_obstacles(candidate)
 		var ground := _ground_height(target)
-		if not is_nan(ground):
+		var rise := absf(ground - start.y) if not is_nan(ground) else 0.0
+		if not is_nan(ground) and rise <= MAX_STEP + Vector2(target.x - start.x, target.z - start.z).length() * MAX_SLOPE:
 			global_position = Vector3(target.x, ground, target.z)
 			break
 

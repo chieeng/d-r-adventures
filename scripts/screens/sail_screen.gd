@@ -384,22 +384,14 @@ func _keep_off_islands(point: Vector3) -> Vector3:
 # --- building the scene in code ---
 
 func _build_world() -> void:
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color(0.62, 0.83, 0.95)
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.86, 0.91, 1)
-	environment.ambient_light_energy = 0.55
-	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.62, 0.83, 0.95)
-	environment.fog_density = 0.004
+	var environment: Environment = preload("res://assets/materials/day_environment.tres")  # sky, haze, glow
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, 0, 0)
-	sun.light_color = Color(1, 0.96, 0.88)
-	sun.light_energy = 1.1
+	sun.rotation_degrees = Vector3(-32, 75, 0)  # low and from the side: lit and shaded faces read clearly
+	sun.light_color = Color(1, 0.9, 0.74)
+	sun.light_energy = 1.3
 	add_child(sun)
 
 	var sea := MeshInstance3D.new()
@@ -477,6 +469,8 @@ func _add_island(centre: Vector3, island_name: String, talk_id: String) -> void:
 	add_child(dock)
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
+	torus.rings = 48
+	torus.ring_segments = 8
 	torus.inner_radius = 2.6
 	torus.outer_radius = 3.2
 	ring.mesh = torus
@@ -491,10 +485,13 @@ func _add_island(centre: Vector3, island_name: String, talk_id: String) -> void:
 
 func _add_buoys() -> void:
 	var mesh := SphereMesh.new()
+	mesh.radial_segments = 16
+	mesh.rings = 8
 	mesh.radius = 0.6
 	mesh.height = 1.2
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.9, 0.3, 0.2)
+	Toon.shade(material)
 	for at in SeaLayout.buoy_positions(_has_boat):
 		var buoy := MeshInstance3D.new()
 		buoy.mesh = mesh

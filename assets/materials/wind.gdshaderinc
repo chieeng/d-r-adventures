@@ -52,3 +52,18 @@ void fragment() {
 	ROUGHNESS = roughness;
 	SPECULAR = specular;
 }
+
+// The game's soft cartoon shading (as Toon / vertex_colour.tres): a soft step between light
+// and shade, the shade left to the sky's cool ambient light, and a thin bright rim.
+uniform float toon_roughness = 0.3;
+uniform float rim = 0.25;
+uniform float rim_tint = 0.6;
+
+void light() {
+	float n_dot_l = dot(NORMAL, LIGHT);
+	float band = smoothstep(-toon_roughness, max(toon_roughness, 0.01), n_dot_l);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * band / PI;
+	float n_dot_v = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float edge = pow(max(1e-4, 1.0 - n_dot_v), max(0.0, (1.0 - toon_roughness) * 16.0));
+	DIFFUSE_LIGHT += edge * rim * mix(vec3(1.0), ALBEDO, rim_tint) * LIGHT_COLOR * ATTENUATION / PI;
+}

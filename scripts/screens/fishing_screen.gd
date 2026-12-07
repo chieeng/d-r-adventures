@@ -253,6 +253,8 @@ func _land(result: Dictionary) -> void:
 func _build_tackle() -> void:
 	_bobber = MeshInstance3D.new()
 	var ball := SphereMesh.new()
+	ball.radial_segments = 16
+	ball.rings = 8
 	ball.radius = 0.14
 	ball.height = 0.28
 	_bobber.mesh = ball
@@ -282,8 +284,7 @@ func _build_tackle() -> void:
 func _flat(colour: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = colour
-	mat.roughness = 1.0
-	return mat
+	return Toon.shade(mat)
 
 
 ## The fish for this help level at the bite spot. `rise` plays the bite (the fish comes up).

@@ -1,0 +1,36 @@
+[gd_resource type="Environment" load_steps=4 format=3]
+
+[ext_resource type="Shader" path="res://assets/materials/sky.gdshader" id="1_sky"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
+shader = ExtResource("1_sky")
+
+[sub_resource type="Sky" id="Sky_day"]
+sky_material = SubResource("ShaderMaterial_sky")
+radiance_size = 0
+
+[resource]
+resource_name = "Day"
+background_mode = 2
+sky = SubResource("Sky_day")
+ambient_light_source = 2
+ambient_light_color = Color(0.8, 0.84, 0.96, 1)
+ambient_light_energy = 0.6
+reflected_light_source = 1
+glow_enabled = true
+glow_intensity = 0.45
+glow_strength = 0.9
+glow_bloom = 0.0
+glow_blend_mode = 1
+glow_hdr_threshold = 1.0
+fog_enabled = true
+fog_mode = 0
+fog_light_color = Color(0.66, 0.83, 0.96, 1)
+fog_light_energy = 1.0
+fog_sun_scatter = 0.18
+fog_density = 0.0038
+fog_sky_affect = 0.0
+adjustment_enabled = true
+adjustment_brightness = 1.0
+adjustment_contrast = 1.06
+adjustment_saturation = 1.12

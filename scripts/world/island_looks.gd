@@ -33,6 +33,15 @@ const OWN := {
 		"far_centre": Vector2(-46, 0),
 	},
 }
+## Each island's landmark tree (built into its ground model, tools/blender): where it stands
+## (x, z) and how far round it the child is kept, as its trunk has no collision.
+const LANDMARKS := {
+	"": [Vector2(-6.0, -14.6), 1.4],
+	"din_rin": [Vector2(-10.5, -9.0), 1.3],
+	"daw_raw": [Vector2(-60.0, 22.0), 3.0],
+}
+const HOME_FAR_SIZE := 0.62
+const HOME_FAR_CENTRE := Vector2(0, -15)  ## the middle of the home island with its highland
 const FAR_SIZE := 1.0 / 0.6  ## palms and huts are drawn bigger so they read from far away
 
 
@@ -48,14 +57,26 @@ static func make(area_id: String) -> Node3D:
 		var centre: Vector2 = own.get("far_centre", Vector2.ZERO)
 		body.scale = Vector3.ONE * size
 		body.position = -Vector3(centre.x, 0, centre.y) * size
-		body.add_child(own.ground.instantiate())
+		var ground: Node3D = own.ground.instantiate()
+		body.add_child(ground)
+		cull_far_bamboo(ground)
 		for at: Vector2 in own.palms:
 			_add(body, PALM.instantiate(), at, 1.1, FAR_SIZE)
 		for at: Vector2 in own.huts:
 			_add(body, house(area_id).instantiate(), at, 1.25, 1.2 / sqrt(size))  # a little bigger on a shrunk island, not 3x
 		root.set_meta("sea_turn", -90.0)  # its dock side (east) faces south on the sea
+	elif area_id.is_empty():
+		# The home island has grown a highland to the north: from far away it is drawn
+		# smaller, round its new middle, so it keeps its place on the sea.
+		var body := Node3D.new()
+		root.add_child(body)
+		body.scale = Vector3.ONE * HOME_FAR_SIZE
+		body.position = -Vector3(HOME_FAR_CENTRE.x, 0, HOME_FAR_CENTRE.y) * HOME_FAR_SIZE
+		body.add_child(HOME_GROUND.instantiate())
+		_add(body, PALM.instantiate(), Vector2(3.3, -3.3), 1.3, FAR_SIZE)
+		root.set_meta("sea_turn", 0.0)
 	else:
-		root.add_child((HOME_GROUND if area_id.is_empty() else PLAIN_GROUND).instantiate())
+		root.add_child(PLAIN_GROUND.instantiate())
 		_add(root, PALM.instantiate(), Vector2(3.3, -3.3), 1.3, FAR_SIZE)
 		root.set_meta("sea_turn", 0.0)
 	return root
@@ -69,6 +90,31 @@ static func house(area_id: String) -> PackedScene:
 ## How far the camera and the child keep from an area's house (it grows with the porch).
 static func house_radius(area_id: String) -> float:
 	return {"din_rin": 2.4, "daw_raw": 2.1}.get(area_id, 1.75)
+
+
+## Bamboo clumps (Isla Loro) are in ground cells of their own (tools/blender BAMBOO_CELLS);
+## each is drawn only near the camera, nearer on phones. On an island drawn far away (the
+## sea, another island's horizon) they are never near, so they are not drawn at all.
+const BAMBOO_REACH := 45.0  ## metres from the camera to a cell's middle where it is hidden
+
+
+static func cull_far_bamboo(island: Node) -> void:
+	var reach := BAMBOO_REACH * (0.7 if OS.has_feature("mobile") else 1.0)
+	for mesh: MeshInstance3D in island.find_children("CanopyBamboo*", "MeshInstance3D", true, false):
+		mesh.visibility_range_end = reach
+		mesh.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED  # fading would make them see-through (costly)
+
+
+## A ring the child cannot walk into round the island's landmark tree (Player obstacles).
+static func add_landmark_block(parent: Node3D, area_id: String) -> void:
+	if not LANDMARKS.has(area_id):
+		return
+	var spot: Array = LANDMARKS[area_id]
+	var block := Node3D.new()
+	block.name = "LandmarkTree"
+	block.position = Vector3(spot[0].x, 0, spot[0].y)
+	block.set_meta("block_radius", spot[1])
+	parent.add_child(block)
 
 
 ## Puts the other islands on the horizon of a walkable island standing at `here` on the

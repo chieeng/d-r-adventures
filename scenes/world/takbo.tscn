@@ -1,28 +1,19 @@
 [gd_scene format=3]
 
+[ext_resource type="Environment" path="res://assets/materials/day_environment.tres" id="day_env"]
 [ext_resource type="Script" path="res://scripts/screens/running_screen.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/person.tscn" id="2_person"]
-
-[sub_resource type="Environment" id="Environment_day"]
-background_mode = 1
-background_color = Color(0.45, 0.75, 0.92, 1)
-ambient_light_source = 2
-ambient_light_color = Color(1, 0.95, 0.84, 1)
-ambient_light_energy = 0.6
-fog_enabled = true
-fog_light_color = Color(0.88, 0.92, 0.94, 1)
-fog_density = 0.0
 
 [node name="Takbo" type="Node3D"]
 script = ExtResource("1_script")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
-environment = SubResource("Environment_day")
+environment = ExtResource("day_env")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.5736, 0.8192, 0, -0.8192, 0.5736, 0, 20, 0)
-light_color = Color(1, 0.95, 0.81, 1)
-light_energy = 1.1
+transform = Transform3D(0.2588, -0.5119, 0.8192, 0.0000, 0.8480, 0.5299, -0.9659, -0.1372, 0.2195, 0, 20, 0)
+light_color = Color(1, 0.9, 0.74, 1)
+light_energy = 1.3
 
 [node name="Camera" type="Camera3D" parent="."]
 current = true

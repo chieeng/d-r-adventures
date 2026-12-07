@@ -443,6 +443,9 @@ func _build_ground() -> void:
 	add_child(ground)
 	var island: Node3D = preload("res://assets/models/island_loro.glb").instantiate()
 	ground.add_child(island)
+	GrassField.grow(island, 7)
+	IslandLooks.cull_far_bamboo(island)
+	AmbientLife.add(self, _child, true)
 	var sea := MeshInstance3D.new()
 	var water := PlaneMesh.new()
 	water.size = Vector2(700, 700)
@@ -560,7 +563,6 @@ func _follow_camera(delta: float) -> void:
 func _set_mist(help_level: int) -> void:
 	_mist_level = RunLook.mist(help_level)
 	var alpha := 0.0 if RunLook.mist(0) <= 0.0 else 0.97 * _mist_level / RunLook.mist(0)
-	_environment.fog_enabled = false
 	if _mist_tween:
 		_mist_tween.kill()
 	var colour := Color(MIST_COLOUR, alpha)

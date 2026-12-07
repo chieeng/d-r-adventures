@@ -35,9 +35,27 @@ void fragment() {
 		float cc = 0.18 * cos(c);
 		slope = vec2(ca * 0.31 + cb * 0.12 + cc * 0.75, cb * 0.23 + cc * 0.75) / wave_scale;
 	}
-	vec3 n = normalize(vec3(-slope.x * 0.35 * calm, 1.0, -slope.y * 0.35 * calm));
+	// Small ripples everywhere (also far out), so the sun breaks into a glittering path.
+	vec2 rp = world_pos.xz * 0.9;
+	vec2 ripple = vec2(sin(rp.x * 1.7 + TIME * 1.3 + sin(rp.y * 0.9)), sin(rp.y * 1.9 - TIME * 1.1 + sin(rp.x * 0.7))) * 0.08;
+	vec3 n = normalize(vec3(-slope.x * 0.35 * calm + ripple.x, 1.0, -slope.y * 0.35 * calm + ripple.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ALBEDO = mix(deep.rgb, crest.rgb, smoothstep(0.7, 1.05, h) * calm * 0.55);
 	ROUGHNESS = roughness;
 	SPECULAR = specular;
+	// Sun glints: small bright dots that twinkle on the near sea (none far away).
+	vec2 cell = floor(world_pos.xz * 1.4);
+	float seed = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+	vec2 inside = fract(world_pos.xz * 1.4) - 0.5;
+	float dot_shape = 1.0 - smoothstep(0.05, 0.13, length(inside));
+	float twinkle = smoothstep(0.75, 1.0, sin(TIME * 2.6 + seed * 40.0));
+	EMISSION = vec3(1.0, 0.97, 0.88) * dot_shape * twinkle * step(0.9, seed) * calm * 1.1;
+}
+
+void light() {
+	DIFFUSE_LIGHT += max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION * LIGHT_COLOR / PI;
+	vec3 half_way = normalize(LIGHT + VIEW);
+	float glitter = pow(max(dot(NORMAL, half_way), 0.0), 220.0) * 4.0;
+	float sheen = pow(max(dot(NORMAL, half_way), 0.0), 24.0) * 0.12;
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * (glitter + sheen);
 }

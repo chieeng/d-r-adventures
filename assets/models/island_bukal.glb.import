@@ -46,6 +46,11 @@ _subresources={
 "use_external/fallback_path": "res://assets/materials/vertex_colour.tres",
 "use_external/path": "res://assets/materials/vertex_colour.tres"
 },
+"VertexColour_foam": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/materials/foam.tres",
+"use_external/path": "res://assets/materials/foam.tres"
+},
 "VertexColour_shirt": {
 "use_external/enabled": true,
 "use_external/path": "res://assets/materials/vertex_colour.tres"

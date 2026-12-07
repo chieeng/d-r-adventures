@@ -35,8 +35,7 @@ const OBSTACLE_GAP := 2.0   ## the stream or log lies this far past the gate
 static func flat(colour: Color) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = colour
-	mat.roughness = 1.0
-	return mat
+	return Toon.shade(mat)
 
 
 static func _piece(mesh: Mesh, colour: Color, at: Vector3, parent: Node3D) -> MeshInstance3D:

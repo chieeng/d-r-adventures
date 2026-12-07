@@ -251,21 +251,14 @@ func _add_backdrop() -> void:
 	view.own_world_3d = true
 	view.msaa_3d = Viewport.MSAA_2X
 	holder.add_child(view)
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color(0.62, 0.83, 0.95)
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.86, 0.91, 1)
-	environment.ambient_light_energy = 0.55
-	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.62, 0.83, 0.95)
-	environment.fog_density = 0.004
+	var environment: Environment = preload("res://assets/materials/day_environment.tres")  # sky, haze, glow
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	view.add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, 30, 0)
-	sun.light_energy = 1.1
+	sun.rotation_degrees = Vector3(-32, 75, 0)  # low and from the side: lit and shaded faces read clearly
+	sun.light_color = Color(1, 0.9, 0.74)  # late-afternoon gold
+	sun.light_energy = 1.3
 	view.add_child(sun)
 	var sea := MeshInstance3D.new()
 	var plane := PlaneMesh.new()

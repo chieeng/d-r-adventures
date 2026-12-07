@@ -88,6 +88,10 @@ func _ready() -> void:
 	_build_houses(area_id if not area_id.is_empty() else SCENE_GROUND)
 	_add_ground_collision($Ground/Island)
 	_add_ground_collision($Dock)
+	GrassField.grow($Ground/Island, hash(area_id))
+	IslandLooks.cull_far_bamboo($Ground/Island)
+	IslandLooks.add_landmark_block(self, area_id if not area_id.is_empty() else SCENE_GROUND)
+	AmbientLife.add(self, _player, area_id == "daw_raw")  # leaves from Isla Loro's jungle
 	_settle_on_ground()
 	var store := get_node_or_null("/root/Store")
 	var areas: Array = store.areas if store else []
@@ -336,6 +340,8 @@ func _make_sign(state: String, person: Node3D) -> Node3D:
 		NEXT:
 			var bar := MeshInstance3D.new()
 			var capsule := CapsuleMesh.new()
+			capsule.radial_segments = 12
+			capsule.rings = 2
 			capsule.radius = 0.1
 			capsule.height = 0.5
 			bar.mesh = capsule
@@ -343,6 +349,8 @@ func _make_sign(state: String, person: Node3D) -> Node3D:
 			holder.add_child(bar)
 			var dot := MeshInstance3D.new()
 			var ball := SphereMesh.new()
+			ball.radial_segments = 12
+			ball.rings = 6
 			ball.radius = 0.1
 			ball.height = 0.2
 			dot.mesh = ball
@@ -362,6 +370,8 @@ func _make_sign(state: String, person: Node3D) -> Node3D:
 			holder.add_child(body)
 			var shackle := MeshInstance3D.new()
 			var ring := TorusMesh.new()
+			ring.rings = 16
+			ring.ring_segments = 6
 			ring.inner_radius = 0.08
 			ring.outer_radius = 0.13
 			shackle.mesh = ring
@@ -499,7 +509,7 @@ func _greet(talk_id: String) -> void:
 ## The stream and the spring pool are walked through, so the water gets none.
 func _add_ground_collision(root: Node) -> void:
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
-		if not String(mesh.name).contains("Water") and not String(mesh.name).contains("Canopy"):
+		if not String(mesh.name).contains("Water") and not String(mesh.name).contains("Canopy") and not String(mesh.name).contains("Foam"):
 			mesh.create_trimesh_collision()
 
 

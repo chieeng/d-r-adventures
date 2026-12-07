@@ -75,10 +75,9 @@ func _tint(piece: String, colour: Color) -> void:
 		return
 	var mat := mesh.material_override as StandardMaterial3D
 	if mat == null:
-		mat = StandardMaterial3D.new()
+		mat = Toon.shade(StandardMaterial3D.new())
 		mat.vertex_color_use_as_albedo = true
 		mat.vertex_color_is_srgb = true
-		mat.roughness = 1.0
 		mesh.material_override = mat
 	mat.albedo_color = colour
 

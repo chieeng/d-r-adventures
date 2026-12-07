@@ -32,6 +32,9 @@ const LAMP_DARK := Color(0.32, 0.27, 0.22)
 const SEEN_TALK := "talk_"  ## + talk id, in profile.seen_hints
 const NEW_SIGN_HEIGHT := 2.4
 const NEW_SIGN_HEIGHTS := {"hut": 4.6}  ## over the hut's roof
+const FAR_RANGE := preload("res://assets/models/far_range.glb")
+const TREES_FILE := "res://data/home_trees.json"
+const PLANT_REACH := 34.0  ## metres from the camera to a plant cell's middle where it is hidden
 
 var _open_spot: TalkSpot  ## the spot the child is standing at (talk open or set aside)
 var _focus: Node3D        ## while set, the camera looks at this instead of the child
@@ -50,7 +53,13 @@ var _time := 0.0
 func _ready() -> void:
 	_add_ground_collision($Ground/Island)
 	_add_ground_collision($Dock)
+	GrassField.grow($Ground/Island, 11)
+	_cull_small_plants($Ground/Island)
+	IslandLooks.add_landmark_block(self, "")
+	_add_tree_blocks()
+	AmbientLife.add(self, _player)
 	_add_far_islands()
+	_add_far_range()
 	_add_progress()
 	_add_new_signs()
 	for node in find_children("*", "Node3D", true, false):
@@ -261,9 +270,54 @@ func set_shirt(color: Color) -> void:
 	_player.get_node("Body").shirt_color = color
 
 
+## The small plants (ferns, gabi, reeds, gumamela, sampaguita) are in ground cells of their
+## own (tools/blender PlantCells); each is drawn only near the camera, nearer on phones.
+func _cull_small_plants(island: Node) -> void:
+	var reach := PLANT_REACH * (0.7 if OS.has_feature("mobile") else 1.0)
+	for mesh: MeshInstance3D in island.find_children("CanopyPlants*", "MeshInstance3D", true, false):
+		mesh.visibility_range_end = reach
+		mesh.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED  # fading would make them see-through (costly)
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Hazy hills and mountains on the horizon, for depth. They take their own material, which
+## paints the haze itself: the engine's fog would turn them white at that distance.
+func _add_far_range() -> void:
+	var range_node: Node3D = FAR_RANGE.instantiate()
+	add_child(range_node)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://assets/materials/far_range.gdshader")
+	for mesh: MeshInstance3D in range_node.find_children("*", "MeshInstance3D", true, false):
+		mesh.material_override = mat
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## The highland's trees have no collision (the ground check would stand the child on a
+## trunk's top), so each trunk gets a ring the child walks round (data/home_trees.json,
+## written by tools/blender with the island).
+func _add_tree_blocks() -> void:
+	var file := FileAccess.open(TREES_FILE, FileAccess.READ)
+	if file == null:
+		return
+	var data: Variant = JSON.parse_string(file.get_as_text())
+	if not data is Dictionary:
+		return
+	var holder := Node3D.new()
+	holder.name = "TreeBlocks"
+	add_child(holder)
+	for trunk: Array in data.get("trunks", []):
+		var block := Node3D.new()
+		block.position = Vector3(float(trunk[0]), 0, float(trunk[1]))
+		block.set_meta("block_radius", float(trunk[2]))
+		holder.add_child(block)
+
+
 ## The island model has no collision of its own; the child's ground check needs it.
 func _add_ground_collision(root: Node) -> void:
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_name := String(mesh.name)
+		if mesh_name.contains("Canopy") or mesh_name.contains("Water") or mesh_name.contains("Foam"):
+			continue  # treetops, water and foam: nothing to stand on
 		mesh.create_trimesh_collision()
 
 
@@ -314,6 +368,8 @@ func refresh_progress() -> void:
 func _empty_peg() -> Node3D:
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
+	torus.rings = 16
+	torus.ring_segments = 6
 	torus.inner_radius = 0.17
 	torus.outer_radius = 0.22
 	ring.mesh = torus
@@ -341,6 +397,8 @@ func _add_board(post: Node3D, index: int, island_name: String, won: bool) -> voi
 	post.add_child(label)
 	var lamp := MeshInstance3D.new()
 	var ball := SphereMesh.new()
+	ball.radial_segments = 12
+	ball.rings = 6
 	ball.radius = 0.11
 	ball.height = 0.24
 	lamp.mesh = ball
@@ -389,6 +447,8 @@ func _add_new_signs() -> void:
 		mark.name = "New_" + spot.talk_id
 		var bar := MeshInstance3D.new()
 		var capsule := CapsuleMesh.new()
+		capsule.radial_segments = 12
+		capsule.rings = 2
 		capsule.radius = 0.1
 		capsule.height = 0.5
 		bar.mesh = capsule
@@ -396,6 +456,8 @@ func _add_new_signs() -> void:
 		mark.add_child(bar)
 		var dot := MeshInstance3D.new()
 		var ball := SphereMesh.new()
+		ball.radial_segments = 12
+		ball.rings = 6
 		ball.radius = 0.1
 		ball.height = 0.2
 		dot.mesh = ball
