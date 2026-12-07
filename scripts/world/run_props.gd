@@ -148,30 +148,9 @@ static func coconut() -> Node3D:
 	return c
 
 
-## The loro: a green parrot with a red head, blue wings and a yellow beak. Faces +z.
-## Its wings are the children named "WingL" and "WingR" (flapped by the screen).
+## The loro (assets/models/parrot.glb, made in Blender): flaps by its own "fly" animation.
+## Faces +z.
 static func parrot() -> Node3D:
-	var p := Node3D.new()
+	var p: Node3D = preload("res://scenes/world/props/parrot.tscn").instantiate()
 	p.name = "Parrot"
-	var body := _piece(_ball(0.3, 8), PARROT_GREEN, Vector3.ZERO, p)
-	body.scale = Vector3(0.8, 0.85, 1.3)
-	_piece(_ball(0.2, 8), PARROT_RED, Vector3(0, 0.22, 0.34), p)
-	var beak := MeshInstance3D.new()
-	var prism := PrismMesh.new()
-	prism.size = Vector3(0.12, 0.18, 0.12)
-	beak.mesh = prism
-	beak.material_override = flat(BEAK)
-	beak.position = Vector3(0, 0.17, 0.55)
-	beak.rotation_degrees.x = 110
-	p.add_child(beak)
-	for side: float in [-1.0, 1.0]:
-		_piece(_ball(0.04, 4), Color.BLACK, Vector3(0.12 * side, 0.27, 0.46), p)
-		var wing := Node3D.new()
-		wing.name = "WingL" if side < 0 else "WingR"
-		wing.position = Vector3(0.2 * side, 0.08, 0)
-		var feathers := _piece(_box(Vector3(0.55, 0.05, 0.38)), PARROT_BLUE, Vector3(0.26 * side, 0, 0), wing)
-		feathers.rotation_degrees.y = 12.0 * side
-		p.add_child(wing)
-	var tail := _piece(_box(Vector3(0.14, 0.05, 0.6)), PARROT_RED, Vector3(0, -0.05, -0.55), p)
-	tail.rotation_degrees.x = -15
 	return p

@@ -9,8 +9,8 @@
 [ext_resource type="PackedScene" path="res://scenes/world/props/palm_tree.tscn" id="7_palm"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/person.tscn" id="8_person"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/blob_shadow.tscn" id="9_shadow"]
-[ext_resource type="PackedScene" path="res://assets/models/hat_salakot.glb" id="10_hat"]
 [ext_resource type="Script" path="res://scripts/world/decorations.gd" id="11_deco_script"]
+[ext_resource type="Script" path="res://scripts/world/follow_camera.gd" id="30_follow_camera"]
 [ext_resource type="PackedScene" path="res://assets/models/deco_flower_pots.glb" id="12_pots"]
 [ext_resource type="PackedScene" path="res://assets/models/deco_vegetable_garden.glb" id="13_garden"]
 [ext_resource type="PackedScene" path="res://assets/models/deco_water_pump.glb" id="14_pump"]
@@ -51,7 +51,8 @@ light_energy = 1.1
 [node name="Camera" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.8796, 0.4756, 0, -0.4756, 0.8796, 4, 19.5, 33)
 current = true
-fov = 50.0
+fov = 55.0
+script = ExtResource("30_follow_camera")
 
 [node name="Ground" type="Node3D" parent="."]
 
@@ -112,10 +113,11 @@ metadata/block_radius = 0.6
 [node name="MangAmbo" parent="People" instance=ExtResource("8_person")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 1.0, 4.6)
 shirt_color = Color(0.22, 0.42, 0.7, 1)
+pants_color = Color(0.4, 0.32, 0.22, 1)
+hair_color = Color(0.35, 0.32, 0.3, 1)
+hat = 1
+long_pants = true
 metadata/block_radius = 0.45
-
-[node name="Hat" parent="People/MangAmbo" instance=ExtResource("10_hat")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.63, 0)
 
 
 [node name="Decorations" type="Node3D" parent="."]

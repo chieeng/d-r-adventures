@@ -26,8 +26,8 @@ const GATE_AHEAD := 30.0   ## a new gate stands this far in front of the child
 const STOP_GAP := 4.5      ## the child waits this far before the gate
 const SLOW_ZONE := 9.0     ## the child slows down over this distance before stopping
 const LANE_SPEED := 7.0
-const CAMERA_BEHIND := Vector3(0, 4.4, 8.0)
-const CAMERA_LOOK := Vector3(0, 1.2, -10.0)
+const CAMERA_BEHIND := Vector3(0, 4.2, 7.5)
+const CAMERA_LOOK := Vector3(0, -1.3, -10.0)  ## low, so the child stands above the talk panel
 const APPROACH_TIME := 0.5
 const MOVE_TIME := 0.8
 const STEP_BACK_TIME := 0.7
@@ -64,6 +64,7 @@ var _gate_z := 0.0
 var _clock := 0.0
 var _jump := 0.0  ## height of a leap now
 var _duck := 0.0  ## 0 standing .. 1 ducking
+var _move_anim := ""  ## the leap, duck or stumble playing now ("" = run / idle by state)
 var _scenery_until := 0.0
 var _coconuts: Array[Node3D] = []
 var _press_at := Vector2.ZERO
@@ -128,11 +129,9 @@ func _process(delta: float) -> void:
 		if left < NEWS_SHOWN_UNTIL:
 			_sentence.hide()  # the last gate's news gives way to the next sign
 	_child.position.x = move_toward(_child.position.x, RunLook.lane_x(lane), LANE_SPEED * delta)
-	var bounce := 14.0 if state == State.WAITING or state == State.DONE else 12.0
-	var bob := absf(sin(_clock * bounce)) * (0.08 if state == State.WAITING else 0.14)
-	_child.position.y = bob * (1.0 - _duck) + _jump
-	_child.scale = Vector3(1.0 + _duck * 0.15, 1.0 - _duck * 0.5, 1.0 + _duck * 0.15)
-	_child.rotation_degrees.x = -8.0 if state == State.RUNNING or state == State.MOVING else 0.0
+	_child.position.y = _jump
+	if _move_anim.is_empty():
+		_child.play(_body_animation())
 	_ground.position.z = snappedf(_child.position.z, 20.0)
 	_add_scenery()
 	_pick_coconuts()
@@ -279,7 +278,9 @@ func _pass_gate(result: Dictionary, form: String) -> void:
 		return
 	var tween := create_tween()
 	tween.tween_property(_child, "position:z", obstacle_z + 1.4, APPROACH_TIME)
+	tween.tween_callback(_start_move.bind(form, MOVE_TIME))
 	tween.tween_method(_do_move.bind(form, obstacle_z, true), 0.0, 1.0, MOVE_TIME)
+	tween.tween_callback(_end_move)
 	if not _pass_message.is_empty():  # runs on past the gate, so the camera sees the child
 		tween.tween_property(_child, "position:z", obstacle_z - 1.6 - RUN_ON, RUN_ON / RUN_SPEED)
 	tween.tween_callback(_after_pass)
@@ -288,6 +289,7 @@ func _pass_gate(result: Dictionary, form: String) -> void:
 func _after_pass() -> void:
 	_jump = 0.0
 	_duck = 0.0
+	_move_anim = ""
 	if not _pass_message.is_empty():
 		state = State.DONE
 		_next.show()
@@ -318,7 +320,9 @@ func _stumble(result: Dictionary, form: String) -> void:
 	var obstacle_z := _obstacle.position.z
 	var tween := create_tween()
 	tween.tween_property(_child, "position:z", obstacle_z + 1.4, APPROACH_TIME)
+	tween.tween_callback(_start_move.bind(form, MOVE_TIME * 0.6))
 	tween.tween_method(_do_move.bind(form, obstacle_z, false), 0.0, 1.0, MOVE_TIME * 0.6)
+	tween.tween_callback(_stumble_back)
 	tween.tween_property(_child, "position:z", stop, STEP_BACK_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_callback(_after_stumble)
 
@@ -326,9 +330,42 @@ func _stumble(result: Dictionary, form: String) -> void:
 func _after_stumble() -> void:
 	_jump = 0.0
 	_duck = 0.0
+	_move_anim = ""
 	state = State.WAITING
 	_started_ms = Time.get_ticks_msec()
 	_show_move_buttons()
+
+
+## What the child's body does when no move is playing.
+func _body_animation() -> String:
+	match state:
+		State.WAITING:
+			return "idle"
+		State.DONE:
+			return "cheer" if not _pass_message.is_empty() else "idle"
+	return "run"
+
+
+## The leap (r form) or the duck (d form) starts, timed to last `time` seconds.
+func _start_move(form: String, time: float) -> void:
+	if form == RuleEngine.FORM_R:
+		_move_anim = "jump"
+		_child.play_once("jump", "run", 0.625 / time)  # the jump is 15 frames at 24 fps
+	else:
+		_move_anim = "duck"
+		_child.play("duck", 0.1)
+
+
+func _end_move() -> void:
+	_move_anim = ""
+
+
+## A wrong move: the child bumps and stumbles back.
+func _stumble_back() -> void:
+	_jump = 0.0
+	_duck = 0.0
+	_move_anim = "oops"
+	_child.play_once("oops", "idle", 0.75 / STEP_BACK_TIME)  # oops is 18 frames at 24 fps
 
 
 ## One step of a leap (r form) or a duck (d form). `through`: the move fits, so the child
@@ -434,6 +471,7 @@ func _add_side_piece(at: Vector3, roll: int) -> void:
 	elif roll == 6:
 		piece = preload("res://scenes/world/props/person.tscn").instantiate()  # a villager waiting for news
 		piece.shirt_color = VILLAGER_SHIRTS[_rng.randi_range(0, VILLAGER_SHIRTS.size() - 1)]
+		piece.animation = "wave" if _rng.randf() < 0.5 else "idle"
 		piece.rotation_degrees.y = 90 if at.x < 0 else -90  # faces the path
 		at.x = signf(at.x) * 4.4
 	elif roll == 7:
@@ -467,13 +505,11 @@ func _pick_coconuts() -> void:
 			tween.tween_callback(nut.queue_free)
 
 
-## The loro flies ahead of the child, bobbing and flapping.
+## The loro flies ahead of the child, bobbing (its own animation flaps the wings).
 func _fly_parrot() -> void:
-	_parrot.position = _child.position + Vector3(sin(_clock * 0.9) * 1.5, 3.3 + sin(_clock * 2.6) * 0.25 - _jump * 0.5, -6.0)
+	# Off to the right of the path, so the gate's sign never hides it.
+	_parrot.position = _child.position + Vector3(2.2 + sin(_clock * 0.9) * 0.8, 3.0 + sin(_clock * 2.6) * 0.25 - _jump * 0.5, -5.0)
 	_parrot.rotation_degrees.y = 180
-	var flap := sin(_clock * 16.0) * 35.0
-	_parrot.get_node("WingL").rotation_degrees.z = -flap
-	_parrot.get_node("WingR").rotation_degrees.z = flap
 
 
 func _follow_camera() -> void:

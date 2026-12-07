@@ -71,7 +71,9 @@ var _moves: Dictionary = {}  ## word -> its button, while a fish is biting
 func _ready() -> void:
 	_camera.position = CAMERA_AT
 	_camera.look_at(CAMERA_LOOK)
-	_sway(_tibo, 1.7)
+	_face_the_water()
+	_child.hold_in_hands(_rod_pivot)  # the rod follows the arms (hold, cast, reel)
+	_child.animation = "hold"
 	if Store.is_signed_in():
 		_child.shirt_color = IslaKo.SHIRTS[clampi(int(Store.current.shirt), 0, IslaKo.SHIRTS.size() - 1)].color
 	_build_tackle()
@@ -174,6 +176,9 @@ func move_buttons() -> Dictionary:
 
 func _ready_to_cast() -> void:
 	state = State.READY
+	var child := _child as AnimatedModel
+	if child:
+		child.play(child.animation)  # back to holding the rod after the cheer
 	_shown = {}
 	_clear_fish()
 	_clear_buttons()
@@ -215,7 +220,8 @@ func _land(result: Dictionary) -> void:
 	_sign.hide()
 	_bobber.hide()
 	_lantern.hide()
-	_hop(_cat, 0.3)  # the cat is glad
+	_gesture(_cat, "happy")  # the cat is glad
+	_gesture(_child, "reel", 0.0, "cheer")
 	_bite_spot.get_node("FishShadow").hide()
 	var sentence := ItemBank.fill(_shown.item, _shown.answer)
 	_sentence.text = "[center]%s[/center]" % FishLook.sentence_bbcode(_shown.item, _shown.answer)
@@ -237,6 +243,7 @@ func _land(result: Dictionary) -> void:
 		var tween := create_tween().set_parallel()
 		tween.tween_property(_fish, "global_position", hand, LAND_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tween.tween_property(_fish, "rotation_degrees:z", 70.0, LAND_TIME)
+		AnimatedModel.start(_fish, "flop")
 
 
 # --- 3D pieces ---
@@ -289,6 +296,7 @@ func _show_fish(help_level: int, rise: bool) -> void:
 		_fish.scale = Vector3.ONE * FISH_SCALE
 		_fish.rotation_degrees = Vector3(0, 180, 0)  # side on to the camera, tail to the right
 		add_child(_fish)
+		AnimatedModel.start(_fish, "swim")
 		_fish.position = old_position if not rise else _bite_spot.position + Vector3(0, -0.6, 0)
 	if rise:
 		create_tween().tween_property(_fish, "position", _bite_spot.position + Vector3(0, 0.1, 0), BITE_TIME) \
@@ -311,11 +319,11 @@ func _clear_fish() -> void:
 	_bite_spot.get_node("FishShadow").hide()
 
 
+## The child casts: the rod (in the hands) goes back over the shoulder and whips forward.
 func _swing_rod() -> void:
-	var tween := create_tween()
-	tween.tween_property(_rod_pivot, "rotation_degrees:x", 35.0, CAST_TIME * 0.4)
-	tween.tween_property(_rod_pivot, "rotation_degrees:x", -15.0, CAST_TIME * 0.3)
-	tween.tween_property(_rod_pivot, "rotation_degrees:x", 0.0, CAST_TIME * 0.3)
+	var child := _child as AnimatedModel
+	if child:
+		child.play_once("cast", "hold", maxf(child.length("cast"), 0.01) / CAST_TIME)
 
 
 ## The fishing line from the rod tip to the bobber (or hanging down when not cast).
@@ -452,13 +460,13 @@ func _clear_buttons() -> void:
 		b.rotation = 0.0
 
 
-## Shows lines in the bubble; no lines hides it. Mang Tibo hops as if he says them.
+## Shows lines in the bubble; no lines hides it. Mang Tibo talks as if he says them.
 func _say(lines: Array[String], colour: Color) -> void:
 	_feedback.text = "\n".join(lines)
 	_feedback.add_theme_color_override("font_color", colour)
 	_feedback_panel.visible = not lines.is_empty()
 	if not lines.is_empty() and is_node_ready():
-		_hop(_tibo, 0.22)
+		_talk(_tibo)
 
 
 func _update_progress() -> void:
@@ -476,29 +484,36 @@ func _wiggle(button: Control) -> void:
 
 # --- life on the shore (decoration only: no taps, no rewards) ---
 
-## Two gulls circle over the island.
+## Two gulls circle over the island, facing the way they fly and leaning into the turn.
 func _fly_gulls() -> void:
 	for i in _gulls.size():
 		var gull: Node3D = _gulls[i]
 		var angle := _clock * (0.32 + i * 0.09) + i * PI
 		var radius := 5.5 + i * 2.0
 		gull.position = Vector3(cos(angle) * radius, 6.5 + i * 0.8 + sin(_clock * 1.3 + i) * 0.3, sin(angle) * radius * 0.5 + 10.0)
-		gull.rotation = Vector3(0, -angle + PI, 0.25)
+		var heading := Vector2(-sin(angle), cos(angle) * 0.5)  # the way the gull is going (x, z)
+		gull.rotation = Vector3(0, atan2(heading.x, heading.y), -0.3)
 
 
-## A slow, small squash and stretch, so a person looks alive.
-func _sway(node: Node3D, seconds: float) -> void:
-	var base := node.scale
-	var tween := node.create_tween().set_loops()
-	tween.tween_property(node, "scale", base * Vector3(1.02, 0.97, 1.02), seconds).set_trans(Tween.TRANS_SINE)
-	tween.tween_property(node, "scale", base, seconds).set_trans(Tween.TRANS_SINE)
+## The child turns side-on to the camera, facing the bite spot, so the rod reaches out over
+## the water.
+func _face_the_water() -> void:
+	var to := _bite_spot.global_position - _child.global_position
+	_child.rotation.y = atan2(to.x, to.z)  # the model faces +z
 
 
-## A quick hop (Mang Tibo when he speaks, the cat when a fish lands).
-func _hop(node: Node3D, height: float) -> void:
-	if not node.has_meta("ground_y"):
-		node.set_meta("ground_y", node.position.y)  # so hops that overlap never drift up
-	var ground: float = node.get_meta("ground_y")
-	var tween := node.create_tween()
-	tween.tween_property(node, "position:y", ground + height, 0.12).set_ease(Tween.EASE_OUT)
-	tween.tween_property(node, "position:y", ground, 0.16).set_ease(Tween.EASE_IN)
+## The speaker talks for a moment (the lines in the bubble).
+func _talk(speaker: Node3D) -> void:
+	_gesture(speaker, "talk", 2.2)
+
+
+## `anim` on a person or animal: once (cast, reel, jump, oops, happy), or for `seconds` when
+## it loops (talk, wave, cheer); then `then` or what it did before.
+func _gesture(node: Node3D, anim: String, seconds := 0.0, then := "") -> void:
+	var model := node as AnimatedModel
+	if model == null:
+		return
+	if seconds > 0.0:
+		model.play_for(anim, seconds, then)
+	else:
+		model.play_once(anim, then)

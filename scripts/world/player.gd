@@ -1,7 +1,7 @@
 extends Node3D
 ## The learner's child character (REQ-102, GDD 6.2). Walks with the virtual joystick
-## (arrow keys also work when testing on a computer), faces the way it moves and hops
-## while walking. It stays on dry ground and walks around anything with "block_radius".
+## (arrow keys also work when testing on a computer), faces the way it moves and plays
+## its walk animation (idle when it stands). It stays on dry ground and walks around anything with "block_radius".
 
 @export var speed := 4.0
 @export var body_radius := 0.35
@@ -11,9 +11,7 @@ var joystick_direction := Vector2.ZERO  ## set by the joystick; y points down th
 var camera: Camera3D
 var obstacles: Array[Node3D] = []  ## nodes with metadata "block_radius"
 
-var _hop_time := 0.0
-
-@onready var _model: Node3D = $Body/Model
+@onready var _body: Node3D = $Body
 
 
 func _physics_process(delta: float) -> void:
@@ -24,8 +22,7 @@ func _physics_process(delta: float) -> void:
 	direction = direction.limit_length(1.0)
 
 	if direction == Vector2.ZERO:
-		_hop_time = 0.0
-		_model.position.y = move_toward(_model.position.y, 0.0, delta)
+		_animate("idle", 1.0)
 		return
 
 	var step := _screen_to_world(direction) * speed * delta
@@ -40,8 +37,13 @@ func _physics_process(delta: float) -> void:
 
 	var facing := atan2(step.x, step.z)  # the model faces +Z
 	rotation.y = lerp_angle(rotation.y, facing, 1.0 - exp(-14.0 * delta))
-	_hop_time += delta
-	_model.position.y = absf(sin(_hop_time * 11.0)) * 0.12
+	_animate("walk", lerpf(0.6, 1.3, direction.length()))  # a light push walks slowly
+
+
+func _animate(anim: String, anim_speed: float) -> void:
+	var body := _body as AnimatedModel
+	if body:
+		body.play(anim, 0.2, anim_speed)
 
 
 ## Joystick up = away from the camera, right = camera right.

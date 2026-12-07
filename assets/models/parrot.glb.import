@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dxjhoxdhc5d7h"
-path="res://.godot/imported/mang_tibo.glb-3f58ab8e98d59d226524311126163880.scn"
+uid="uid://cfoyacegtjkm7"
+path="res://.godot/imported/parrot.glb-3ca6459111e24a3ea0bbbb7f033fc0e0.scn"
 
 [deps]
 
-source_file="res://assets/models/mang_tibo.glb"
-dest_files=["res://.godot/imported/mang_tibo.glb-3f58ab8e98d59d226524311126163880.scn"]
+source_file="res://assets/models/parrot.glb"
+dest_files=["res://.godot/imported/parrot.glb-3ca6459111e24a3ea0bbbb7f033fc0e0.scn"]
 
 [params]
 
@@ -39,7 +39,24 @@ import_script/path=""
 materials/extract=0
 materials/extract_format=0
 materials/extract_path=""
-_subresources={}
+_subresources={
+"materials": {
+"VertexColour_flat": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/materials/vertex_colour.tres",
+"use_external/path": "res://assets/materials/vertex_colour.tres"
+},
+"VertexColour_shirt": {
+"use_external/enabled": true,
+"use_external/path": "res://assets/materials/vertex_colour.tres"
+},
+"VertexColour_two": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/materials/vertex_colour_two_sided.tres",
+"use_external/path": "res://assets/materials/vertex_colour_two_sided.tres"
+}
+}
+}
 gltf/naming_version=2
 gltf/embedded_image_handling=1
 gltf/texture_map_mode=1

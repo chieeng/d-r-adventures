@@ -21,7 +21,7 @@ extends FishingScreen
 ## Feedback after a miss is the same as Pampang (hint, rule, example, moving button).
 
 const MEDAL_TIME := 1.1
-const MEDAL_ON_CHILD := Vector3(0, 1.05, 0.32)  ## on the child's chest, in its local space
+const MEDAL_ON_CHILD := Vector3(0, 1.05, 0.2)  ## on the child's chest, in its local space
 const SENTENCE_TOP := 300.0  ## the landed sentence sits below the lamp board
 
 var _board: ContestBoard
@@ -158,9 +158,10 @@ static func make_medal() -> Node3D:
 	return medal
 
 
-## The medal flies from the table to the child and spins once; the kapitan and the cat hop.
+## The medal flies from the table to the child and spins once; the kapitan waves and the
+## child cheers.
 func _award_medal() -> void:
-	_hop(_kapitan, 0.4)
+	_gesture(_kapitan, "wave", 2.0)
 	var from := _medal.global_position
 	var to := _child.global_transform * MEDAL_ON_CHILD
 	var tween := create_tween()
@@ -179,7 +180,7 @@ func _put_medal_on_child(hop: bool) -> void:
 	_medal.rotation = Vector3.ZERO
 	_medal.scale = Vector3.ONE
 	if hop:
-		_hop(_child, 0.35)
+		_gesture(_child, "cheer", 2.5)
 
 
 # --- 2D pieces ---

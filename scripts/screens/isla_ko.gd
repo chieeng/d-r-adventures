@@ -22,11 +22,11 @@ const DECORATION_NAMES := {
 	"FlowerPots": "Mga paso ng bulaklak",  # [Flower pots]
 	"VegetableGarden": "Gulayan",  # [Vegetable garden]
 	"WaterPump": "Poso",  # [Water pump]
-	"BananaTrees": "Mga puno ng saging",  # [Banana trees]
+	"BananaTrees": "Puno ng saging",  # [Banana trees]
 	"Hammock": "Duyan",  # [Hammock]
-	"NetRack": "Sampayan ng lambat",  # [Net rack]
+	"NetRack": "Patuyuan ng lambat",  # [Net drying rack] (GDD 9.1)
 	"ChickenCoop": "Kulungan ng manok",  # [Chicken coop]
-	"KuboUpgrade": "Bagong kubo",  # [New hut]
+	"KuboUpgrade": "Bagong balkonahe at banderitas",  # [New porch and banderitas] (GDD 9.1)
 }
 
 var decorations: Node  ## the home island's Decorations node

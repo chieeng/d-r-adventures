@@ -1107,7 +1107,7 @@ func test_running_pieces() -> void:
 	check_eq(log_piece.name, "Log", "the d form gets the log")
 	check(RunProps.LOG_HEIGHT > 1.0 and RunProps.LOG_HEIGHT < 1.8, "the log is at a child's head height")
 	var parrot := RunProps.parrot()
-	check(parrot.get_node_or_null("WingL") != null and parrot.get_node_or_null("WingR") != null, "the loro has two wings")
+	check(AnimatedModel.find_animation_player(parrot) != null, "the loro is the animated Blender model")
 	for node: Node in [gate, stream, log_piece, parrot, RunProps.coconut()]:
 		node.free()
 

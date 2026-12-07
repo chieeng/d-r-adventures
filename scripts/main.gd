@@ -37,12 +37,17 @@ func show_home() -> void:
 
 func show_isla_ko() -> void:
 	var layer := UiKit.overlay(_home, 20)
+	var hud := _home.get_node_or_null("HUD") as CanvasLayer
+	if hud:
+		hud.hide()  # the coins and lamps would peek out behind the panel
 	_isla_ko = IslaKo.new()
 	_isla_ko.decorations = _home.get_node("Decorations")
 	layer.add_child(_isla_ko)
 	_isla_ko.shirt_chosen.connect(_home.set_shirt)
 	_isla_ko.closed.connect(func() -> void:
 		layer.get_parent().queue_free()
+		if hud:
+			hud.show()
 		_isla_ko = null)
 
 

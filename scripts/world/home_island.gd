@@ -10,8 +10,9 @@ const HINT_WALK := "Gamitin ang joystick para maglakad."  # [Use the joystick to
 ## child has walked this many seconds, then it is saved in the profile as seen.
 const WALK_TO_LEARN := 1.5
 const SEEN_WALK := "walk"  ## entry in profile.seen_hints
-## Camera distance from the child along its view direction.
-const CAMERA_DISTANCE := 18.0
+## Camera distance while it shows the new bangka (it is close behind the child otherwise).
+const FOCUS_DISTANCE := 18.0
+const CLOSE_DISTANCE := 8.0
 ## Where the fishing boat is tied up: beside the dock, a little further out than the
 ## raft so its outriggers clear the planks.
 const BOAT_AT_DOCK := Vector3(17.6, 0, 6.4)
@@ -26,7 +27,7 @@ var _walked := 0.0
 var _last_position := Vector3.ZERO
 
 @onready var _player: Node3D = $Player
-@onready var _camera: Camera3D = $Camera
+@onready var _camera: FollowCamera = $Camera
 @onready var _hud: CanvasLayer = $HUD
 
 
@@ -44,11 +45,17 @@ func _ready() -> void:
 		_hud.show_hint(HINT_WALK)
 		_walk_hint_showing = true
 	_last_position = _player.global_position
-	_camera.global_position = _camera_target()
+	_player.rotation.y = PI  # starts facing north, into the island, the camera behind
+	_camera.target = _player
+	_camera.snap_behind()
 
 
 func _process(delta: float) -> void:
-	_camera.global_position = _camera.global_position.lerp(_camera_target(), 1.0 - exp(-5.0 * delta))
+	# The bangka sits right of centre, clear of the panel on the left.
+	if _focus:
+		_camera.focus_point = _focus.global_position - _camera.global_basis.x * FOCUS_SHIFT
+	else:
+		_camera.focus_point = null
 	if _walk_hint_showing:
 		_learn_walking(delta)
 	var spot := _nearest_spot()
@@ -56,6 +63,7 @@ func _process(delta: float) -> void:
 		_open_spot = spot
 		if spot:
 			_hud.talk_panel.open(spot)
+			_greet(spot)
 		else:
 			_hud.talk_panel.close()
 
@@ -91,12 +99,6 @@ func _learn_walking(delta: float) -> void:
 		store.current.seen_hints = seen
 		store.save()
 
-
-func _camera_target() -> Vector3:
-	var at := _player.global_position
-	if _focus:  # the focus sits right of centre, clear of the panel on the left
-		at = _focus.global_position - _camera.global_basis.x * FOCUS_SHIFT
-	return at + _camera.global_basis.z * CAMERA_DISTANCE
 
 
 func _nearest_spot() -> TalkSpot:
@@ -148,6 +150,16 @@ func show_vessel(has_boat: bool, built_now := false) -> void:
 		tween.tween_property(boat, "scale", Vector3.ONE, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+## Mang Ambo waves and talks when the child comes to him.
+func _greet(spot: TalkSpot) -> void:
+	var person := get_node_or_null("People/" + String(spot.name)) as AnimatedModel
+	if person:
+		person.play_for("wave", 1.6, "talk")
+		get_tree().create_timer(4.0).timeout.connect(func() -> void:
+			if person.current() == "talk":
+				person.play(person.animation))
+
+
 ## Right after the upgrade: the camera swings to the new bangka at the dock and Mang
 ## Ambo's panel says what changed (faster, no more buoys, Isla Loro). "Sige po!" closes
 ## it and the camera goes back to the child. The child cannot walk while it is open.
@@ -156,6 +168,7 @@ func show_boat_news() -> void:
 	if boat == null:
 		return
 	_focus = boat
+	_camera.distance = FOCUS_DISTANCE
 	_hud.talk_panel.close()
 	_hud.joystick.visible = false
 	_player.joystick_direction = Vector2.ZERO
@@ -183,6 +196,7 @@ func close_boat_news() -> void:
 		_news.get_parent().queue_free()
 		_news = null
 	_focus = null
+	_camera.distance = CLOSE_DISTANCE
 	_hud.joystick.visible = true
 
 

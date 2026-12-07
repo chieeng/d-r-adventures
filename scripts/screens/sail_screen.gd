@@ -26,8 +26,10 @@ const SEA_MATERIAL := preload("res://assets/materials/sea.tres")
 const ISLAND_SCALE := 0.6
 const NEAR_ISLAND := 30.0    ## closer than this to an island (but not at its ring): hint to find the dock
 const PLANNED_NAMES: Array[String] = ["Isla 3", "Isla 4", "Isla ng Balik-aral"]  # names not decided yet
-const CAMERA_CLOSE := Vector3(0, 9, 12)   ## behind and above the child while sailing
-const CAMERA_WIDE := Vector3(0, 30, 32)   ## where the zoom starts when leaving a dock
+const CAMERA_CLOSE := 13.0        ## camera distance behind the vessel while sailing
+const CAMERA_CLOSE_PITCH := -22.0
+const CAMERA_WIDE := 44.0         ## where the zoom starts when leaving a dock
+const CAMERA_WIDE_PITCH := -43.0
 const ZOOM_TIME := 1.2
 const RAFT_TOP := 0.48  ## height of the raft's deck (raft.glb)
 const TAG_INSET := 110.0      ## how far from the left, right and bottom edges the tags sit
@@ -39,7 +41,7 @@ const TAG_CLOSED := Color(0.45, 0.43, 0.4, 0.85)
 var start_area := ""  ## island the vessel starts next to ("" = home)
 
 var _vessel: Node3D
-var _camera: Camera3D
+var _camera: FollowCamera
 var _hud: CanvasLayer
 var _joystick := Vector2.ZERO
 var _spots: Array[TalkSpot] = []
@@ -53,7 +55,6 @@ var _ring_time := 0.0
 var _at_buoys := false
 var _buoy_line := ""  ## the hint for the buoys the vessel is stopped at
 var _hint := ""
-var _camera_offset := CAMERA_WIDE  ## tweened to CAMERA_CLOSE when the screen opens
 var _child: Node3D  ## the learner's child on the vessel
 
 
@@ -72,9 +73,10 @@ func _ready() -> void:
 	_hud.move_child(_tags, 0)  # under the joystick and the talk panel
 	_tags.draw.connect(_draw_edge_tags)
 	_place_camera(1.0)
-	# Zoom from the wide view down to the child; steering already works during it.
-	create_tween().tween_property(self, "_camera_offset", CAMERA_CLOSE, ZOOM_TIME) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# Zoom from the wide view down behind the child; steering already works during it.
+	var zoom := create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	zoom.tween_property(_camera, "distance", CAMERA_CLOSE, ZOOM_TIME)
+	zoom.tween_property(_camera, "pitch_degrees", CAMERA_CLOSE_PITCH, ZOOM_TIME)
 
 
 func _physics_process(delta: float) -> void:
@@ -84,7 +86,7 @@ func _physics_process(delta: float) -> void:
 		direction = keys
 	direction = direction.limit_length(1.0)
 	if direction != Vector2.ZERO:
-		var step := Vector3(direction.x, 0, direction.y) * _speed * delta
+		var step := _camera.flat_direction(direction) * _speed * delta  # up = away from the camera
 		var wanted := _keep_off_islands(_vessel.position + step)
 		var target := SeaLayout.keep_inside(wanted, _has_boat)
 		_at_buoys = not target.is_equal_approx(wanted)
@@ -92,7 +94,6 @@ func _physics_process(delta: float) -> void:
 			_buoy_line = SeaLayout.buoy_line(wanted, _has_boat)
 		_vessel.position = target
 		_vessel.rotation.y = lerp_angle(_vessel.rotation.y, atan2(step.x, step.z), 1.0 - exp(-8.0 * delta))
-	_place_camera(1.0 - exp(-4.0 * delta))
 	_check_docks()
 	_tags.queue_redraw()
 	_ring_time += delta
@@ -101,11 +102,10 @@ func _physics_process(delta: float) -> void:
 		ring.scale = Vector3(pulse, 1, pulse)
 
 
-## Moves the camera `weight` of the way to its place behind the child. It always faces
-## north: only its height angle follows the offset, never its heading.
+## Moves the camera `weight` of the way to its place behind the vessel (FollowCamera:
+## drag to turn it; it swings back behind the vessel as it sails).
 func _place_camera(weight: float) -> void:
-	_camera.global_position = _camera.global_position.lerp(_vessel.global_position + _camera_offset, weight)
-	_camera.rotation = Vector3(-atan2(_camera_offset.y, _camera_offset.z), 0, 0)
+	_camera.place(weight)
 
 
 ## Name tags at the screen edge for islands out of view (REQ-104), each with an arrow
@@ -147,8 +147,8 @@ func edge_tags() -> Array[Dictionary]:
 		if offset.length() < TAG_VIEW_DISTANCE and not _camera.is_position_behind(point) \
 				and Rect2(Vector2.ZERO, view).grow(-30).has_point(screen):
 			continue  # in view: its floating tag is enough
-		# The camera faces north without turning, so world x is screen x and world z is screen y.
-		var direction := offset
+		# The island's way on the screen (the camera turns, so this follows its heading).
+		var direction := _camera.screen_direction(Vector3(offset.x, 0, offset.y))
 		if direction.length() < 1.0:
 			continue
 		var half := Vector2(centre.x - TAG_INSET, (view.y - TAG_INSET - TAG_INSET_TOP) / 2.0)
@@ -341,8 +341,13 @@ func _build_world() -> void:
 		place_at(start_area)
 		_vessel.position.z += SeaLayout.DOCK_REACH + 2  # just outside the dock, so the question does not reopen
 
-	_camera = Camera3D.new()
-	_camera.fov = 50
+	_camera = FollowCamera.new()
+	_camera.fov = 55
+	_camera.target = _vessel
+	_camera.distance = CAMERA_WIDE
+	_camera.pitch_degrees = CAMERA_WIDE_PITCH
+	_camera.min_pitch_degrees = -70.0
+	_camera.swing_behind = 0.8
 	add_child(_camera)
 	_camera.current = true
 
@@ -418,6 +423,7 @@ func _make_vessel() -> Node3D:
 	# (behind the mast on the boat).
 	_child = PERSON_SCENE.instantiate()
 	_child.position = BoatModel.CHILD_AT if _has_boat else Vector3(0, RAFT_TOP, 0.0)
+	_child.animation = "sit"  # sits on the deck (the sit animation lowers the body to it)
 	if Store.is_signed_in():
 		_child.shirt_color = IslaKo.SHIRTS[clampi(int(Store.current.shirt), 0, IslaKo.SHIRTS.size() - 1)].color
 	vessel.add_child(_child)

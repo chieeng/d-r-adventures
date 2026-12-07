@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/animated_model.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/gull.glb" id="2_model"]
+
+[node name="Gull" type="Node3D"]
+script = ExtResource("1_script")
+animation = "fly"
+speed = 0.8
+
+[node name="Model" parent="." instance=ExtResource("2_model")]

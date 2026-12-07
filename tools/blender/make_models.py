@@ -409,33 +409,6 @@ def build_rock():
 
 # ---------------------------------------------------------------- people
 
-def build_person():
-    """One body for every person (child, Mang Ambo, villagers). Origin at the feet, facing -Y.
-    The shirt is its own object ("Shirt"), shaded white-to-grey, so Godot can give each person a
-    shirt colour that keeps the shading."""
-    body = Part("Body", seed=21)
-    skin = shade_z(SKIN_SHADE, SKIN, 0.0, 1.0)
-    for x in (-0.11, 0.11):
-        body.cone(skin, 6, 0.09, 0.08, 0.55, loc=(x, 0, 0.3))
-        body.box(SLIPPER, (0.14, 0.24, 0.08), loc=(x, -0.04, 0.04))
-        body.cone(skin, 6, 0.065, 0.06, 0.42, loc=(x * 3.0, 0, 0.9))
-        body.ico(SKIN, 0.07, loc=(x * 3.0, 0, 0.66))
-    body.cone(shade_z(tint(SHORTS, 0.8), SHORTS, 0.55, 0.8), 8, 0.24, 0.22, 0.25, loc=(0, 0, 0.68))
-    body.sphere(shade_z(SKIN_SHADE, SKIN, 1.2, 1.55), 0.25, loc=(0, 0, 1.45))
-    body.sphere(HAIR, 0.265, loc=(0, 0.05, 1.53), scale=(1, 1, 0.8))
-    for x in (-0.09, 0.09):
-        body.ico(EYE, 0.035, loc=(x, -0.235, 1.46))
-    body.box(MOUTH, (0.08, 0.02, 0.025), loc=(0, -0.245, 1.36))
-    body.finish()
-
-    shirt = Part("Shirt", seed=22)
-    white = shade_z((0.80, 0.80, 0.80), (1.0, 1.0, 1.0), 0.8, 1.3)
-    shirt.cone(white, 8, 0.27, 0.23, 0.5, loc=(0, 0, 1.05), kind="shirt")
-    for x in (-0.33, 0.33):
-        shirt.cone(white, 6, 0.085, 0.08, 0.22, loc=(x, 0, 1.18), kind="shirt")
-    shirt.finish()
-
-
 def build_salakot():
     """Woven salakot hat for Mang Ambo. Origin where the brim sits on the head."""
     p = Part("Salakot", seed=31)
@@ -725,8 +698,7 @@ MODELS = [
     ("raft", build_raft),
     ("palm_tree", build_palm),
     ("rock", build_rock),
-    ("person", build_person),
-    ("hat_salakot", build_salakot),
+    # People, animals, fish and the rod are in make_characters.py (rigged and animated).
     ("deco_flower_pots", build_flower_pots),
     ("deco_vegetable_garden", build_vegetable_garden),
     ("deco_water_pump", build_water_pump),
@@ -750,4 +722,5 @@ def main():
         export(out_dir, file_name)
 
 
-main()
+if __name__ == "__main__":  # make_characters.py imports the helpers above without running this
+    main()

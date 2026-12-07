@@ -43,7 +43,9 @@ func _ready() -> void:
 	_bite_spot.position = BITE_AT
 	_camera.position = CAMERA_AT_MARKET
 	_camera.look_at(CAMERA_LOOK_MARKET)
-	_sway(_tibo, 1.7)
+	_face_the_water()
+	_child.hold_in_hands(_rod_pivot)  # the rod follows the arms (hold, cast)
+	_child.animation = "hold"
 	if Store.is_signed_in():
 		_child.shirt_color = IslaKo.SHIRTS[clampi(int(Store.current.shirt), 0, IslaKo.SHIRTS.size() - 1)].color
 	_build_tackle()
@@ -95,7 +97,7 @@ func throw_back() -> bool:
 	_throw.rotation = 0.0
 	_sentence.hide()
 	_say([Texts.MARKET_THROWN], UiKit.TEXT_COLOR)
-	_hop(_tibo, 0.3)
+	_talk(_tibo)
 	var from := _fish.global_position
 	var to := _bite_spot.global_position + Vector3(0, -0.6, 0)
 	_throw_tween = create_tween()
@@ -176,7 +178,7 @@ func _put_fish_on_stall() -> void:
 	_fish.rotation_degrees = Vector3(0, 180, 0)
 	add_child(_fish)
 	_fish.global_position = _fish_spot.global_position
-	_hop(_tibo, 0.22)
+	_talk(_tibo)
 
 
 func _show_stall_sentence() -> void:
@@ -190,7 +192,7 @@ func _kept(result: Dictionary) -> void:
 	_on_stall = false
 	_keep.hide()
 	_throw.hide()
-	_hop(_cat, 0.3)
+	_gesture(_cat, "happy")
 	var sentence := ItemBank.fill(_shown.item, _shown.answer)
 	_sentence.text = "[center]%s[/center]" % FishLook.sentence_bbcode(_shown.item, _shown.answer)
 	_sentence.show()
@@ -254,7 +256,7 @@ func _pass_lines(first: String, result: Dictionary) -> Array[String]:
 func _build_ui() -> void:
 	super._build_ui()
 	# The sentence goes above the stall, clear of the HUD lamps at the top right.
-	_sentence.offset_top = 128
+	_sentence.offset_top = 190  # below the progress line and the HUD lamps
 	_sentence.offset_left = -620
 	_sentence.offset_right = 370
 	_keep = MarketLook.button(MarketLook.KEEP)
