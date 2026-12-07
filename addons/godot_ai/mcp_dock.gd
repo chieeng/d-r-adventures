@@ -26,6 +26,7 @@ const ClientRefreshStateScript := preload("res://addons/godot_ai/utils/mcp_clien
 const Client := preload("res://addons/godot_ai/clients/_base.gd")
 const PortResolver := preload("res://addons/godot_ai/utils/port_resolver.gd")
 const ClientConfigurator := preload("res://addons/godot_ai/client_configurator.gd")
+const UvResolution := preload("res://addons/godot_ai/utils/uv_resolution_policy.gd")
 const ClientRegistry := preload("res://addons/godot_ai/clients/_registry.gd")
 const ToolCatalog := preload("res://addons/godot_ai/tool_catalog.gd")
 const LogViewerScript := preload("res://addons/godot_ai/dock_panels/log_viewer.gd")
@@ -121,6 +122,7 @@ var _tools_close_confirm: ConfirmationDialog
 ## Update saves the project and relaunches the editor; the user says so first.
 var _update_confirm: ConfirmationDialog
 var _update_candidate_version := ""
+var _repair_toggle: CheckButton
 var _telemetry_toggle: CheckButton
 var _telemetry_pending_enabled: bool = true
 var _telemetry_saved_enabled: bool = true
@@ -377,6 +379,11 @@ func _build_ui() -> void:
 	# spinning up.
 	_status_label.text = "Starting server…"
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	## A long heading must not widen a narrow dock: trim it with an ellipsis
+	## and keep the full text in the tooltip.
+	_status_label.clip_text = true
+	_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_status_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	status_row.add_child(_status_label)
 
 	_redock_btn = Button.new()
@@ -830,6 +837,10 @@ func _update_status() -> void:
 	elif state == ServerStateScript.CRASHED and str(server_status.get("reason", "")) == "endpoint_lost":
 		var recovery_pending := bool(server_status.get("recovery_pending", false))
 		status_text = "Connection lost; reconnecting..." if recovery_pending else "Connection lost"
+		## #1294: after the budget, a read-only watch still adopts a server
+		## that comes back; the block itself stays red until then.
+		if not recovery_pending and bool(server_status.get("adoption_watch", false)):
+			status_text = "Connection lost; watching for the server..."
 		status_color = COLOR_AMBER if recovery_pending else Color.RED
 	elif state == ServerStateScript.CRASHED:
 		var exit_ms: int = server_status.get("exit_ms", 0)
@@ -847,11 +858,24 @@ func _update_status() -> void:
 		var conflict_port: int = int(server_status.get("conflict_port", 0))
 		if conflict_port <= 0:
 			conflict_port = ClientConfigurator.http_port()
+		var held_text := "Port %d held by another process" % conflict_port
+		## #1279: the lifecycle found a packaged (MSIX) client's private copy
+		## of the record; the crash panel body carries the fix.
+		if str(server_status.get("blocked_hint", "")) == McpServerLifecycleManager.PACKAGED_CLIENT_RECORD_HINT:
+			held_text = "Port %d held (packaged client?)" % conflict_port
 		status_text = (
 			"Windows port discovery unavailable" if str(server_status.get("episode_reason", "")) == "port_occupancy_unknown"
-			else "Port %d held by another process" % conflict_port
+			else held_text
 		)
-		status_color = Color.RED
+		if bool(server_status.get("recovery_pending", false)):
+			## An occupant the probe could not identify is re-probed on the
+			## endpoint budget: show that wait in amber, the final block in red.
+			status_text += "; re-probing..."
+			status_color = COLOR_AMBER
+		else:
+			if bool(server_status.get("adoption_watch", false)):
+				status_text += "; watching..."
+			status_color = Color.RED
 	elif state == ServerStateScript.NO_COMMAND:
 		status_text = "No server command found"
 		status_color = Color.RED
@@ -907,7 +931,13 @@ func _update_status() -> void:
 	_last_status_tooltip = status_tooltip
 	_status_icon.color = status_color
 	_status_label.text = status_text
-	_status_label.tooltip_text = status_tooltip
+	## The label clips, so its tooltip always carries the full heading. A
+	## transient transport reason follows only while disconnected; a live
+	## connection never shows a previous peer's reason.
+	_status_label.tooltip_text = (
+		status_text if connected or status_tooltip.is_empty()
+		else "%s\n%s" % [status_text, status_tooltip]
+	)
 	if just_connected:
 		## #739: the server just came up. If the startup uv probe failed
 		## (the reporter's screenshot: green "Server connected" beside a
@@ -1260,7 +1290,14 @@ func _apply_dev_mode_visibility() -> void:
 	# re-applies visibility on every status transition, so the section
 	# appears the moment the launch outcome makes it relevant.
 	var is_dev := ClientConfigurator.is_dev_checkout()
-	var uv_missing := not is_dev and ClientConfigurator.check_uv_version().is_empty()
+	## A uv too old for the launch policy (#1242) needs the same Setup row as
+	## a missing one: every launch would exit with code 2 before resolving.
+	## Probe only in user mode: a dev checkout never shows the uv row, so it
+	## must not pay a cold `uvx --version` on the main thread.
+	var uv_missing := false
+	if not is_dev:
+		var uv_version := ClientConfigurator.check_uv_version()
+		uv_missing = uv_version.is_empty() or UvResolution.uv_version_too_old(uv_version)
 	_setup_section.visible = _setup_section_should_show(dev, uv_missing, _server_launch_pending())
 
 
@@ -1487,7 +1524,19 @@ func _refresh_setup_status() -> void:
 
 	# User mode — check for uv
 	var uv_version := ClientConfigurator.check_uv_version()
-	if not uv_version.is_empty():
+	if UvResolution.uv_version_too_old(uv_version):
+		_setup_container.add_child(_make_status_row(
+			"uv",
+			"%s — needs %s+" % [_compact_uv_version_text(uv_version), UvResolution.MIN_UV_VERSION],
+			Color.RED,
+			"%s is too old for Godot AI's launch policy; the server cannot start until uv is updated (`uv self update`, or your package manager)." % uv_version,
+		))
+		var update_btn := Button.new()
+		update_btn.text = "How to update uv"
+		update_btn.tooltip_text = "Opens the official uv installation docs, which cover upgrading."
+		update_btn.pressed.connect(_on_install_uv)
+		_setup_container.add_child(update_btn)
+	elif not uv_version.is_empty():
 		var compact_uv_version := _compact_uv_version_text(uv_version)
 		var uv_tooltip := uv_version if compact_uv_version != uv_version else ""
 		_setup_container.add_child(_make_status_row("uv", compact_uv_version, Color.GREEN, uv_tooltip))
@@ -1789,10 +1838,10 @@ func present_client_action_result(
 ) -> void:
 	_report_prewarm_outcome(client_id, prewarm)
 	_finalize_action_buttons(client_id)
-	if result.get("status") == "cancelled":
+	if result.get("status") in ["cancelled", "skipped", "unchanged"]:
 		var row: Dictionary = _client_rows.get(client_id, {})
 		if not row.is_empty():
-			_apply_row_status(client_id, row.get("status", Client.Status.NOT_CONFIGURED))
+			_apply_row_status(client_id, row.get("status", Client.Status.NOT_CONFIGURED), str(result.get("message", "")) if result.get("status") == "skipped" else "")
 		_refresh_clients_summary()
 		return
 	var success_status := Client.Status.NOT_CONFIGURED if action == "remove" else Client.Status.CONFIGURED
@@ -1802,7 +1851,7 @@ func present_client_action_result(
 		## that lists those removes is shown on the failure path below, which
 		## left the success path — where the sweep actually ran — silent.
 		var sweep_note := (
-			ClientConfigurator.configure_sweep_note(client_id) if action == "configure" else ""
+			ClientConfigurator.configure_sweep_note(client_id) if action == "configure" else str(result.get("message", ""))
 		)
 		_apply_row_status(client_id, success_status, sweep_note)
 		var row: Dictionary = _client_rows.get(client_id, {})
@@ -2277,6 +2326,7 @@ func _reset_tools_pending_from_setting() -> void:
 		## `set_pressed_no_signal` — mutating programmatically should not
 		## fire the toggled handler, which would mutate pending back.
 		chk.set_pressed_no_signal(_tools_pending_excluded.find(id) == -1)
+	_load_repair_setting()
 	## Also reset telemetry pending state from the persisted setting.
 	if _telemetry_toggle != null:
 		_load_telemetry_setting()
@@ -2352,6 +2402,13 @@ func _on_tools_discard_confirmed() -> void:
 
 # --- Settings tab (allow-host LAN opt-in, #507) ---
 
+func _load_repair_setting() -> void:
+	if _repair_toggle == null:
+		return
+	var settings := EditorInterface.get_editor_settings()
+	_repair_toggle.set_pressed_no_signal(settings != null and settings.has_setting(ClientConfigurator.SETTING_AUTO_REPAIR) and bool(settings.get_setting(ClientConfigurator.SETTING_AUTO_REPAIR)))
+
+
 func _build_settings_tab(tabs: TabContainer) -> void:
 	## Tab 3 — settings-style controls that don't fit Clients or Tools: the
 	## Vision Routing section plus the `--allow-host` LAN opt-in behind a
@@ -2377,6 +2434,15 @@ func _build_settings_tab(tabs: TabContainer) -> void:
 	settings_margin.name = "Settings"
 	settings_margin.add_child(settings_scroll)
 	tabs.add_child(settings_margin)
+
+	_repair_toggle = CheckButton.new()
+	_repair_toggle.text = "Automatically repair client configuration"
+	_repair_toggle.tooltip_text = "Repair launch settings only for entries this project explicitly configured. Disabled, externally edited, or ambiguous entries require Configure."
+	_load_repair_setting()
+	_repair_toggle.toggled.connect(func(enabled: bool) -> void:
+		settings_apply_requested.emit({"auto_reconfigure_clients": enabled}, false)
+	)
+	settings_tab.add_child(_repair_toggle)
 
 	## Vision Routing is configuration, not status — it lives here rather
 	## than in the dock. Not dev-gated: it is the Settings tab's primary
@@ -2640,10 +2706,22 @@ func present_client_status_refresh_results(results: Dictionary) -> void:
 		_apply_row_status(
 			String(client_id),
 			result.get("status", Client.Status.NOT_CONFIGURED),
-			str(result.get("error_msg", "")),
+			_status_detail(result),
 			result.get("installed", false)
 		)
 	_refresh_clients_summary()
+
+
+## The row's detail text: the probe's own message, else the env overrides of
+## a configured entry (#1321), which then persist across refreshes.
+static func _status_detail(result: Dictionary) -> String:
+	var error_msg := str(result.get("error_msg", ""))
+	if not error_msg.is_empty():
+		return error_msg
+	var env_overrides: Variant = result.get("env_overrides", PackedStringArray())
+	if env_overrides is PackedStringArray:
+		return Client.env_overrides_note(env_overrides)
+	return ""
 
 
 func _server_blocks_client_health() -> bool:
@@ -2719,7 +2797,8 @@ func _apply_row_status(
 			## `error_msg` doubles as a detail slot on the green path: a
 			## successful configure passes the sweep note (#877). Transient by
 			## design — the next status refresh re-applies CONFIGURED with no
-			## detail, so the row settles back to its plain name.
+			## detail, so the row settles back to its plain name, unless the
+			## entry's `env` carries launch overrides (#1321): those persist.
 			name_label.text = (
 				"%s  (%s)" % [base_name, error_msg] if not error_msg.is_empty() else base_name
 			)

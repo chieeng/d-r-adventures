@@ -103,6 +103,8 @@ static func _configure_merged(
 			if _first_wins(client):
 				break
 	var tier: Dictionary = tiers[target_index]
+	if bool(tier.get("had_comments", false)):
+		return {"status": "error", "message": _commented_tier_write_error(str(tier["path"]), server_name)}
 	var config: Dictionary = tier["data"]
 	var holder := _ensure_path(config, select_server_key_path(config, client))
 	var existing: Variant = holder.get(server_name, null)
@@ -229,7 +231,8 @@ static func _check_status_merged(
 			mismatch["status"] = McpClient.Status.CONFIGURED_MISMATCH
 			mismatch["error_msg"] = _project_override_message([effective_tier], "update or remove", client.display_name, server_name)
 			return mismatch
-		return {"status": McpClient.Status.CONFIGURED, "error_msg": ""}
+		## Keep `env_overrides` from the effective entry (#1321).
+		return details
 	if effective == null:
 		return {"status": McpClient.Status.NOT_CONFIGURED, "error_msg": ""}
 	var disabled_error := _disabled_entry_error(client, loaded.get("tiers", []), server_name, effective, effective_path)
@@ -250,12 +253,25 @@ static func _entry_status_details(
 	if not launch_error.is_empty():
 		return {"status": McpClient.Status.ERROR, "error_msg": launch_error}
 	if verify_entry(client, entry, server_url, launch):
-		return {"status": McpClient.Status.CONFIGURED, "error_msg": ""}
+		return McpClient.configured_details(entry_env_overrides(client, entry))
 	return {
 		"status": McpClient.Status.CONFIGURED_MISMATCH,
 		"error_msg": "",
 		"owned": McpClient.launch_values_mention_godot_ai(McpClient.entry_launch_values(entry)),
 	}
+
+
+## #1321: launch-affecting names in a command entry's user-owned `env` object.
+## A URL entry launches nothing and a missing `env` sets nothing. An `env`
+## that is present but not an object has contents this check cannot read, so
+## it reports the env itself rather than "no overrides".
+static func entry_env_overrides(client: McpClient, entry: Dictionary) -> PackedStringArray:
+	if client.command_shape == McpClient.CommandShape.NONE or not entry.has("env"):
+		return PackedStringArray()
+	var env: Variant = entry["env"]
+	if env is Dictionary:
+		return McpClient.launch_env_overrides(env)
+	return PackedStringArray([McpClient.UNREADABLE_ENV_OVERRIDE])
 
 
 static func remove(
@@ -318,6 +334,11 @@ static func _remove_merged(
 		if not tier.get("exists", false):
 			continue
 		var key_path := select_server_key_path(tier["data"], client)
+		var parsed_holder: Variant = _walk_path(tier["data"], key_path)
+		if not (parsed_holder is Dictionary and parsed_holder.has(server_name)):
+			continue  # entry not in this tier; never scan a tier we would not change
+		if bool(tier.get("had_comments", false)):
+			return {"status": "error", "message": _commented_tier_write_error(str(tier["path"]), server_name)}
 		var original: String = str(tier.get("original_text", ""))
 		# Token-preserving removal (F5): edit `original` textually instead of
 		# re-serialising the parsed config. This preserves every byte outside
@@ -387,7 +408,9 @@ static func build_url_entry(client: McpClient, server_url: String, existing: Var
 
 
 ## Default verifier for a stored entry. Command entries must match every
-## launch-affecting value exactly; legacy URL or env keys are migration drift.
+## launch-affecting value exactly, except that Windows treats the separators in
+## the launcher command as interchangeable; legacy URL or env keys are
+## migration drift.
 ## For URL clients, assert `entry[entry_url_field] == url` AND every
 ## key in `entry_extra_fields` matches verbatim. Type-pinning for Cline /
 ## Roo / Kilo (`type: "streamable-http"` etc.) falls out of this — pre-fix
@@ -403,19 +426,24 @@ static func verify_entry(
 			return false
 		for key in client.command_legacy_keys:
 			if entry.has(String(key)):
-				return false
+				if not client.command_legacy_key_exceptions.has(String(key)):
+					return false
+				var accepted: Variant = client.command_legacy_key_exceptions[String(key)]
+				var stored: Variant = entry[String(key)]
+				if typeof(stored) != typeof(accepted) or stored != accepted:
+					return false
 		var env = entry.get("env", null)
 		if env is Dictionary:
 			for key in client.command_env_legacy_keys:
 				if env.has(String(key)):
 					return false
 		if client.command_shape == McpClient.CommandShape.COMMAND_ARRAY:
-			if not _arrays_equal(entry.get("command", null), _launch_argv(launch)):
+			if not _command_arrays_equal(entry.get("command", null), _launch_argv(launch)):
 				return false
 			if entry.has("args"):
 				return false
 		else:
-			if entry.get("command") != launch.get("command"):
+			if not McpClient.commands_equal(entry.get("command"), launch.get("command")):
 				return false
 			if not _arrays_equal(entry.get("args", null), launch.get("args", null)):
 				return false
@@ -492,6 +520,27 @@ static func _arrays_equal(left: Variant, right: Variant) -> bool:
 	return true
 
 
+## Array-shaped command entries compare the executable (first element) with the
+## same rule as the flat shape (`McpClient.commands_equal`); the remaining
+## arguments must match exactly so a changed argument still fails verification.
+static func _command_arrays_equal(
+	stored: Variant, expected: Variant, platform: String = OS.get_name()
+) -> bool:
+	if not (stored is Array or stored is PackedStringArray):
+		return false
+	if not (expected is Array or expected is PackedStringArray):
+		return false
+	var stored_items := _array_copy(stored)
+	var expected_items := _array_copy(expected)
+	if stored_items.size() != expected_items.size():
+		return false
+	if stored_items.is_empty():
+		return true
+	if not McpClient.commands_equal(stored_items[0], expected_items[0], platform):
+		return false
+	return _arrays_equal(stored_items.slice(1), expected_items.slice(1))
+
+
 ## Read a config file once and parse the captured text. Returns
 ## {"exists": bool, "ok": bool, "data": Dictionary, "original_text": String}
 ## when the file is absent or parses cleanly, and
@@ -529,6 +578,7 @@ static func _read_file_text(path: String, allow_comments: bool = false) -> Dicti
 	if body.strip_edges().is_empty():
 		return {"exists": true, "ok": true, "data": {}, "original_text": content}
 	var parse_copy := body
+	var had_comments := false
 	if allow_comments:
 		# Parse copy only — `original_text` stays byte-for-byte, and an
 		# unterminated block comment fails closed rather than letting the
@@ -538,7 +588,9 @@ static func _read_file_text(path: String, allow_comments: bool = false) -> Dicti
 			var strip_msg := str(stripped.get("error", "invalid JSONC"))
 			push_warning("MCP | %s in %s" % [strip_msg, path])
 			return {"exists": true, "ok": false, "error": strip_msg, "original_text": content}
-		parse_copy = str(stripped.get("text", ""))
+		var without_comments := str(stripped.get("text", ""))
+		had_comments = without_comments != parse_copy
+		parse_copy = without_comments
 	var json := JSON.new()
 	if json.parse(parse_copy) != OK:
 		var msg := "JSON parse error on line %d: %s" % [json.get_error_line(), json.get_error_message()]
@@ -546,7 +598,7 @@ static func _read_file_text(path: String, allow_comments: bool = false) -> Dicti
 		return {"exists": true, "ok": false, "error": msg, "original_text": content}
 	if not (json.data is Dictionary):
 		return {"exists": true, "ok": false, "error": "top-level value is %s, expected object" % type_string(typeof(json.data)), "original_text": content}
-	return {"exists": true, "ok": true, "data": json.data, "original_text": content}
+	return {"exists": true, "ok": true, "data": json.data, "original_text": content, "had_comments": had_comments}
 
 
 ## Read-only by construction: requiring both flags means no Configure/Remove
@@ -853,7 +905,13 @@ static func _load_merge_tiers(client: McpClient, allow_comments: bool = false) -
 				"ok": false,
 				"error": McpClient.unresolved_config_path_error(client.display_name, path),
 			}
-		var read := _read_file_text(path, allow_comments)
+		## A `.jsonc` tier is commented JSON by definition (OpenCode merges
+		## opencode.json and opencode.jsonc, #1235), so it is always parsed
+		## with comments stripped. Writers check `had_comments` per tier and
+		## refuse to re-serialize one that has them, so comments are never
+		## dropped; an uncommented tier, or a commented one that does not hold
+		## our entry, no longer blocks the whole client.
+		var read := _read_file_text(path, allow_comments or _is_jsonc_path(path))
 		if not read.get("ok", false):
 			return {
 				"ok": false,
@@ -864,8 +922,17 @@ static func _load_merge_tiers(client: McpClient, allow_comments: bool = false) -
 			"exists": read.get("exists", false),
 			"original_text": read.get("original_text", ""),
 			"data": read.get("data", {}),
+			"had_comments": bool(read.get("had_comments", false)),
 		})
 	return {"ok": true, "tiers": tiers}
+
+
+static func _is_jsonc_path(path: String) -> bool:
+	return path.get_extension().to_lower() == "jsonc"
+
+
+static func _commented_tier_write_error(path: String, server_name: String) -> String:
+	return "%s contains comments that rewriting it would drop. Add or edit the %s entry in that file by hand, or remove the comments and retry." % [path, server_name]
 
 
 ## Commit a multi-file removal with best-effort rollback. Each individual write
