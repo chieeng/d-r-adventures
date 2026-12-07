@@ -18,6 +18,20 @@ const CLOSE_DISTANCE := 8.0
 const BOAT_AT_DOCK := Vector3(17.6, 0, 6.4)
 ## How far left of the bangka the camera aims while Mang Ambo's panel is open.
 const FOCUS_SHIFT := 6.0
+## The island's progress where the child (and a parent looking on) can see it: a stand by
+## the hut with each island's medal once won, and a signpost with a board and a lantern
+## for each island, lit when its medal is won.
+const MEDAL_STAND_AT := Vector3(-1.4, 1.25, 0.4)
+const SIGNPOST_AT := Vector3(1.6, 1.25, 3.4)
+const PEGS := [Vector3(-0.45, 1.02, 0.14), Vector3(0.45, 1.02, 0.14)]
+const BOARDS := [Vector3(-0.55, 1.75, 0.14), Vector3(0.55, 1.2, 0.14)]  ## on the signpost
+const LANTERN_SIDE := 0.85
+const LAMP_LIT := Color(1.0, 0.82, 0.3)
+const LAMP_DARK := Color(0.32, 0.27, 0.22)
+## "!" over the hut, Mang Ambo and the dock until the child has gone to each once.
+const SEEN_TALK := "talk_"  ## + talk id, in profile.seen_hints
+const NEW_SIGN_HEIGHT := 2.4
+const NEW_SIGN_HEIGHTS := {"hut": 4.6}  ## over the hut's roof
 
 var _open_spot: TalkSpot  ## the spot the child is standing at (talk open or set aside)
 var _focus: Node3D        ## while set, the camera looks at this instead of the child
@@ -25,6 +39,8 @@ var _news: Control        ## Mang Ambo's "what is new" panel after the upgrade
 var _walk_hint_showing := false
 var _walked := 0.0
 var _last_position := Vector3.ZERO
+var _new_signs := {}  ## talk id -> the "!" floating over that place
+var _time := 0.0
 
 @onready var _player: Node3D = $Player
 @onready var _camera: FollowCamera = $Camera
@@ -34,6 +50,9 @@ var _last_position := Vector3.ZERO
 func _ready() -> void:
 	_add_ground_collision($Ground/Island)
 	_add_ground_collision($Dock)
+	_add_far_islands()
+	_add_progress()
+	_add_new_signs()
 	for node in find_children("*", "Node3D", true, false):
 		if node.has_meta("block_radius"):
 			_player.obstacles.append(node)
@@ -47,10 +66,16 @@ func _ready() -> void:
 	_last_position = _player.global_position
 	_player.rotation.y = PI  # starts facing north, into the island, the camera behind
 	_camera.target = _player
+	for node in _player.obstacles:  # trees, the hut, decorations: the camera never looks through them
+		_camera.add_occluder(node, float(node.get_meta("block_radius")))
+	for person in get_node("People").get_children():
+		_camera.add_occluder(person as Node3D, 0.45)
 	_camera.snap_behind()
 
 
 func _process(delta: float) -> void:
+	_time += delta
+	_spin_new_signs()
 	# The bangka sits right of centre, clear of the panel on the left.
 	if _focus:
 		_camera.focus_point = _focus.global_position - _camera.global_basis.x * FOCUS_SHIFT
@@ -64,6 +89,7 @@ func _process(delta: float) -> void:
 		if spot:
 			_hud.talk_panel.open(spot)
 			_greet(spot)
+			_seen_place(spot.talk_id)
 		else:
 			_hud.talk_panel.close()
 
@@ -144,10 +170,22 @@ func show_vessel(has_boat: bool, built_now := false) -> void:
 		add_child(boat)
 		boat.position = BOAT_AT_DOCK
 		boat.rotation_degrees.y = 90  # bow out to sea, along the dock
+		var bob := FloatBob.new()
+		bob.rock = 0.025  # the bangka is bigger: it rocks less
+		boat.add_child(bob)
 	if built_now:
 		boat.scale = Vector3.ONE * 0.05
 		var tween := boat.create_tween()
 		tween.tween_property(boat, "scale", Vector3.ONE, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## The other islands on the horizon, where the sea screen has them (SeaLayout), so the
+## world looks the same from the island and from the raft. The sea screen shows islands
+## at SEA_SCALE; here the home island is full size, so the distances grow to match, and the
+## sea map's south (the docks' side) is this island's east (its dock's side).
+func _add_far_islands() -> void:
+	var store := get_node_or_null("/root/Store")
+	IslandLooks.add_far(self, SeaLayout.HOME_POSITION, store.areas if store else [], "")
 
 
 ## Mang Ambo waves and talks when the child comes to him.
@@ -155,7 +193,9 @@ func _greet(spot: TalkSpot) -> void:
 	var person := get_node_or_null("People/" + String(spot.name)) as AnimatedModel
 	if person:
 		person.play_for("wave", 1.6, "talk")
-		get_tree().create_timer(4.0).timeout.connect(func() -> void:
+		var back_to_work := person.create_tween()  # dies with Mang Ambo if the island closes
+		back_to_work.tween_interval(4.0)
+		back_to_work.tween_callback(func() -> void:
 			if person.current() == "talk":
 				person.play(person.animation))
 
@@ -225,3 +265,175 @@ func set_shirt(color: Color) -> void:
 func _add_ground_collision(root: Node) -> void:
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		mesh.create_trimesh_collision()
+
+
+## The medal stand by the hut and the signpost on the path (see MEDAL_STAND_AT).
+func _add_progress() -> void:
+	var stand: Node3D = preload("res://assets/models/medal_stand.glb").instantiate()
+	stand.name = "MedalStand"
+	stand.position = MEDAL_STAND_AT
+	stand.set_meta("block_radius", 0.8)
+	add_child(stand)
+	var post: Node3D = preload("res://assets/models/signpost.glb").instantiate()
+	post.name = "Signpost"
+	post.position = SIGNPOST_AT
+	post.set_meta("block_radius", 0.4)
+	add_child(post)
+	refresh_progress()
+
+
+## Puts each won medal on its peg and lights its lantern (called again after a session).
+func refresh_progress() -> void:
+	var stand := get_node_or_null("MedalStand") as Node3D
+	var post := get_node_or_null("Signpost") as Node3D
+	if stand == null or post == null:
+		return
+	for holder: Node in [stand, post]:
+		for old in holder.get_children():
+			if old.has_meta("progress"):
+				old.free()
+	var store := get_node_or_null("/root/Store")
+	var areas: Array = store.areas if store else []
+	var states: Dictionary = store.current.get("areas", {}) if store and store.is_signed_in() else {}
+	for i in mini(areas.size(), PEGS.size()):
+		var id := String(areas[i].id)
+		var won := bool(states.get(id, {}).get("mastered", false))
+		var peg: Node3D
+		if won:
+			peg = ContestScreen.make_medal()
+			peg.scale = Vector3.ONE * 0.9
+		else:
+			peg = _empty_peg()
+		peg.position = PEGS[i]
+		peg.set_meta("progress", id)
+		stand.add_child(peg)
+		_add_board(post, i, String(areas[i].get("name", id)), won)
+
+
+## A faint ring where a medal will hang: the place is there, waiting to be filled.
+func _empty_peg() -> Node3D:
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.17
+	torus.outer_radius = 0.22
+	ring.mesh = torus
+	ring.rotation_degrees.x = 90
+	var faint := StandardMaterial3D.new()
+	faint.albedo_color = Color(0.45, 0.36, 0.25)
+	ring.material_override = faint
+	ring.name = "EmptyPeg"
+	return ring
+
+
+## The island's name on its board and the lantern under it (lit, with a star, when won).
+func _add_board(post: Node3D, index: int, island_name: String, won: bool) -> void:
+	var at: Vector3 = BOARDS[index]
+	var side := signf(at.x)
+	var label := Label3D.new()
+	label.text = island_name
+	label.font_size = 40
+	label.pixel_size = 0.004
+	label.outline_size = 8
+	label.modulate = Color(1, 0.97, 0.88)
+	label.outline_modulate = Color(0.25, 0.15, 0.08)
+	label.position = at
+	label.set_meta("progress", island_name)
+	post.add_child(label)
+	var lamp := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 0.11
+	ball.height = 0.24
+	lamp.mesh = ball
+	lamp.position = Vector3(side * LANTERN_SIDE, at.y - 0.42, 0.1)
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = LAMP_LIT if won else LAMP_DARK
+	if won:
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lamp.material_override = glow
+	lamp.name = "Lamp%d" % index
+	lamp.set_meta("progress", island_name)
+	lamp.set_meta("lit", won)
+	post.add_child(lamp)
+	if won:  # not by colour alone: a star on the board's end as well
+		var star := MeshInstance3D.new()
+		star.mesh = IslandScreen._star_mesh(0.13, 0.06, 0.04)
+		star.position = Vector3(side * 0.98, at.y, 0.16)
+		var gold := StandardMaterial3D.new()
+		gold.albedo_color = IslandScreen.SIGN_PASSED
+		gold.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		star.material_override = gold
+		star.set_meta("progress", island_name)
+		post.add_child(star)
+
+
+## True when the island's lantern on the signpost is lit (for the tests).
+func lamp_lit(index: int) -> bool:
+	var lamp := get_node_or_null("Signpost/Lamp%d" % index)
+	return lamp != null and bool(lamp.get_meta("lit", false))
+
+
+## The medal stand's medal count (for the tests).
+func medals_shown() -> int:
+	var stand := get_node_or_null("MedalStand")
+	return 0 if stand == null else stand.find_children("Medal", "", false, false).size()
+
+
+## A "!" over each place the child has not gone to yet (same look as the hubs' signs).
+func _add_new_signs() -> void:
+	var store := get_node_or_null("/root/Store")
+	var seen: Array = store.current.get("seen_hints", []) if store and store.is_signed_in() else []
+	for spot: TalkSpot in get_tree().get_nodes_in_group("talk_spot"):
+		if not is_ancestor_of(spot) or (SEEN_TALK + spot.talk_id) in seen:
+			continue
+		var mark := Node3D.new()
+		mark.name = "New_" + spot.talk_id
+		var bar := MeshInstance3D.new()
+		var capsule := CapsuleMesh.new()
+		capsule.radius = 0.1
+		capsule.height = 0.5
+		bar.mesh = capsule
+		bar.position.y = 0.2
+		mark.add_child(bar)
+		var dot := MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = 0.1
+		ball.height = 0.2
+		dot.mesh = ball
+		dot.position.y = -0.2
+		mark.add_child(dot)
+		IslandScreen._paint(mark, IslandScreen.SIGN_NEXT)
+		mark.scale = Vector3.ONE * IslandScreen.SIGN_SIZE
+		add_child(mark)
+		mark.set_meta("base", spot.global_position + Vector3(0, NEW_SIGN_HEIGHTS.get(spot.talk_id, NEW_SIGN_HEIGHT), 0))
+		mark.global_position = mark.get_meta("base")
+		_new_signs[spot.talk_id] = mark
+
+
+func _spin_new_signs() -> void:
+	for id: String in _new_signs:
+		var mark: Node3D = _new_signs[id]
+		mark.rotation.y = _time * 1.6
+		mark.global_position = mark.get_meta("base") + Vector3(0, sin(_time * 2.4) * 0.08, 0)
+
+
+## The child has come to a place: its "!" pops away and is remembered in the profile.
+func _seen_place(talk_id: String) -> void:
+	if not _new_signs.has(talk_id):
+		return
+	var mark: Node3D = _new_signs[talk_id]
+	_new_signs.erase(talk_id)
+	var tween := mark.create_tween()
+	tween.tween_property(mark, "scale", Vector3.ZERO, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tween.tween_callback(mark.queue_free)
+	var store := get_node_or_null("/root/Store")
+	if store and store.is_signed_in():
+		var seen: Array = store.current.get("seen_hints", [])
+		if not (SEEN_TALK + talk_id) in seen:
+			seen.append(SEEN_TALK + talk_id)
+			store.current.seen_hints = seen
+			store.save()
+
+
+## The "!" signs still showing, by talk id (for the tests).
+func new_signs() -> Array:
+	return _new_signs.keys()

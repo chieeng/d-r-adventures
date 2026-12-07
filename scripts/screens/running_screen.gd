@@ -18,6 +18,10 @@ extends Node3D
 ## (Store.make_trainer and Store.answer) and emits `finished(message)` like them.
 ## Screen: the word on a wooden sign over the gate (Plank), the bubble at the bottom
 ## centre, RAGASA bottom-left and DAPA bottom-right (MoveButton, icon and word, REQ-510).
+## The run goes round the loop road of the big Isla Loro (RunRoute: village, coast, river
+## bridge, the climb, the lookout at the top, the way down past the falls, and back). The
+## game counts in a straight "track" (`track_z`, the child runs to -z from 0) and RunRoute
+## puts each track point on the road, so the rules and the tests stay as they were.
 
 signal finished(message: String)
 
@@ -34,9 +38,7 @@ const STEP_BACK_TIME := 0.7
 const LEAP_HEIGHT := 1.4
 const RUN_ON := 9.0  ## after a pass the child runs on this far before stopping
 const SIGN_FONT := 42
-const SCENERY_STEP := 7.0
-const SCENERY_AHEAD := 110.0
-const BEHIND_FREE := 25.0
+const BEHIND_FREE := 12.0  ## pieces this far behind the child (past the camera) are freed
 const COCONUT_REACH := 0.8
 const NEWS_SHOWN_UNTIL := 12.0  ## the last sentence hides when the child is this near the next stop
 const MIST_COLOUR := Color(0.88, 0.92, 0.94)
@@ -49,6 +51,7 @@ var area_id := ""
 var station_id := ""
 
 var state := State.RUNNING
+var track_z := 0.0  ## how far along the run the child is (negative ahead; see RunRoute)
 var instant := false  ## tests: moves finish at once instead of playing
 var lane := 1         ## 0 left, 1 middle, 2 right
 var coconuts := 0     ## picked up this run (for fun; never saved or scored)
@@ -64,18 +67,24 @@ var _gate_z := 0.0
 var _clock := 0.0
 var _jump := 0.0  ## height of a leap now
 var _duck := 0.0  ## 0 standing .. 1 ducking
+var _lane_x := 0.0  ## the child's place across the road (moves to the lane's x)
+var _obstacle_z := 0.0
+var _route: RunRoute
+var _camera_ready := false
 var _move_anim := ""  ## the leap, duck or stumble playing now ("" = run / idle by state)
-var _scenery_until := 0.0
 var _coconuts: Array[Node3D] = []
 var _press_at := Vector2.ZERO
 var _rng := RandomNumberGenerator.new()
-var _track: Node3D   ## gates, obstacles, coconuts and scenery (freed once behind)
-var _ground: Node3D  ## grass, path and sea; follows the child
+var _track: Node3D   ## gates, obstacles and coconuts (freed once behind)
 var _parrot: Node3D
 var _mist_tween: Tween
+var _mist_level := 0.0  ## the help mist now (RunLook.mist)
+var _mist_bank: Node3D  ## the mist over the stream or log, past the gate
+var _mist_material: StandardMaterial3D
 
 var _ui: Control
 var _sign: Plank
+var _stats: HudStats  ## the coins and lamps box (rewards fly to it)
 var _sentence: RichTextLabel
 var _feedback: Label
 var _feedback_panel: PanelContainer
@@ -94,19 +103,20 @@ func _ready() -> void:
 	_rng.randomize()
 	_environment = _environment.duplicate()  # the mist changes per gate; keep the scene's copy as it is
 	$WorldEnvironment.environment = _environment
-	_child.rotation_degrees.y = 180  # the model faces +z; the path runs to -z
+	_route = RunRoute.load_default()
 	if Store.is_signed_in():
 		_child.shirt_color = IslaKo.SHIRTS[clampi(int(Store.current.shirt), 0, IslaKo.SHIRTS.size() - 1)].color
 	_track = Node3D.new()
 	_track.name = "Track"
 	add_child(_track)
 	_build_ground()
+	_add_scenery()
+	_make_mist_bank()
 	_parrot = RunProps.parrot()
 	add_child(_parrot)
 	_build_ui()
-	_scenery_until = _child.position.z + 10.0
-	_add_scenery()
-	_follow_camera()
+	_place_child()
+	_follow_camera(0.0)
 	_trainer = Store.make_trainer(area_id, station_id)
 	if _trainer == null:
 		state = State.DONE
@@ -121,22 +131,22 @@ func _process(delta: float) -> void:
 	_clock += delta
 	if state == State.RUNNING:
 		var stop := _gate_z + STOP_GAP
-		var left := _child.position.z - stop
+		var left := track_z - stop
 		var speed := RUN_SPEED * clampf(left / SLOW_ZONE, 0.3, 1.0)
-		_child.position.z = maxf(_child.position.z - speed * delta, stop)
-		if _child.position.z <= stop + 0.01:
+		track_z = maxf(track_z - speed * delta, stop)
+		if track_z <= stop + 0.01:
 			state = State.WAITING  # jogs in place until a move is chosen
 		if left < NEWS_SHOWN_UNTIL:
 			_sentence.hide()  # the last gate's news gives way to the next sign
-	_child.position.x = move_toward(_child.position.x, RunLook.lane_x(lane), LANE_SPEED * delta)
-	_child.position.y = _jump
+	_lane_x = move_toward(_lane_x, RunLook.lane_x(lane), LANE_SPEED * delta)
+	_place_child()
 	if _move_anim.is_empty():
 		_child.play(_body_animation())
-	_ground.position.z = snappedf(_child.position.z, 20.0)
-	_add_scenery()
+	_free_behind()
 	_pick_coconuts()
 	_fly_parrot()
-	_follow_camera()
+	_drift_mist()
+	_follow_camera(delta)
 	_place_sign()
 
 
@@ -165,12 +175,14 @@ func start_gate() -> bool:
 		_say([Texts.SAIL_NO_DOCK], UiKit.TITLE_COLOR)
 		return false
 	_help_shown = int(_shown.help_level)
-	_gate_z = _child.position.z - GATE_AHEAD
+	_gate_z = track_z - GATE_AHEAD
 	_gate = _make_gate(String(_shown.word_before).strip_edges())
-	_gate.position.z = _gate_z
+	_put_on_road(_gate, _gate_z)
 	_track.add_child(_gate)
 	_obstacle = RunProps.obstacle(obstacle_kind())
-	_obstacle.position.z = _gate_z - RunProps.OBSTACLE_GAP
+	_obstacle_z = _gate_z - RunProps.OBSTACLE_GAP
+	_put_on_road(_obstacle, _obstacle_z, 0.0, true)
+	_mist_bank.transform = _route.frame(_obstacle_z - 0.6)
 	_obstacle.visible = RunLook.obstacle_seen(_help_shown)
 	_track.add_child(_obstacle)
 	_set_mist(_help_shown)
@@ -190,6 +202,7 @@ func choose(word: String) -> Dictionary:
 	var result: Dictionary = Store.answer(_trainer, word, Time.get_ticks_msec() - _started_ms)
 	_update_progress()
 	var form := RuleEngine.FORM_R if word == RuleEngine.word_for(_shown.pair, RuleEngine.FORM_R) else RuleEngine.FORM_D
+	_react(result)
 	if result.correct:
 		_pass_gate(result, form)
 	else:
@@ -200,7 +213,7 @@ func choose(word: String) -> Dictionary:
 ## Moves the child to the place before the gate at once (the tests).
 func arrive() -> void:
 	if state == State.RUNNING:
-		_child.position.z = _gate_z + STOP_GAP
+		track_z = _gate_z + STOP_GAP
 		state = State.WAITING
 
 
@@ -237,7 +250,7 @@ func word_glows() -> bool:
 
 
 func mist() -> float:
-	return _environment.fog_density if _environment.fog_enabled else 0.0
+	return _mist_level
 
 
 func move_buttons() -> Dictionary:
@@ -245,7 +258,7 @@ func move_buttons() -> Dictionary:
 
 
 func child_z() -> float:
-	return _child.position.z
+	return track_z
 
 
 func gate_z() -> float:
@@ -271,19 +284,31 @@ func _pass_gate(result: Dictionary, form: String) -> void:
 		_pass_message = _mastered_message()
 	elif result.station_passed:
 		_pass_message = Texts.STATION_PASSED
-	var obstacle_z := _obstacle.position.z
+	var obstacle_z := _obstacle_z
 	if instant:
-		_child.position.z = obstacle_z - 1.6 - (RUN_ON if not _pass_message.is_empty() else 0.0)
+		track_z = obstacle_z - 1.6 - (RUN_ON if not _pass_message.is_empty() else 0.0)
 		_after_pass()
 		return
 	var tween := create_tween()
-	tween.tween_property(_child, "position:z", obstacle_z + 1.4, APPROACH_TIME)
+	tween.tween_property(self, "track_z", obstacle_z + 1.4, APPROACH_TIME)
 	tween.tween_callback(_start_move.bind(form, MOVE_TIME))
 	tween.tween_method(_do_move.bind(form, obstacle_z, true), 0.0, 1.0, MOVE_TIME)
 	tween.tween_callback(_end_move)
 	if not _pass_message.is_empty():  # runs on past the gate, so the camera sees the child
-		tween.tween_property(_child, "position:z", obstacle_z - 1.6 - RUN_ON, RUN_ON / RUN_SPEED)
+		tween.tween_property(self, "track_z", obstacle_z - 1.6 - RUN_ON, RUN_ON / RUN_SPEED)
 	tween.tween_callback(_after_pass)
+
+
+## The feedback bundle for an answer (Juice): sound, sparkles and the coin flying to the
+## HUD for a right one; a soft sound and a shake of the word sign for a miss.
+func _react(result: Dictionary) -> void:
+	if not is_inside_tree():
+		return
+	var at := _sign.get_global_rect().get_center() if _sign.visible else _ui.get_viewport_rect().size / 2.0
+	if result.correct:
+		Juice.correct(_ui, at, _stats, result)
+	else:
+		Juice.miss(_ui, _sign)
 
 
 func _after_pass() -> void:
@@ -314,16 +339,16 @@ func _stumble(result: Dictionary, form: String) -> void:
 	_say(lines, UiKit.TITLE_COLOR)
 	var stop := _gate_z + STOP_GAP
 	if instant:
-		_child.position.z = stop
+		track_z = stop
 		_after_stumble()
 		return
-	var obstacle_z := _obstacle.position.z
+	var obstacle_z := _obstacle_z
 	var tween := create_tween()
-	tween.tween_property(_child, "position:z", obstacle_z + 1.4, APPROACH_TIME)
+	tween.tween_property(self, "track_z", obstacle_z + 1.4, APPROACH_TIME)
 	tween.tween_callback(_start_move.bind(form, MOVE_TIME * 0.6))
 	tween.tween_method(_do_move.bind(form, obstacle_z, false), 0.0, 1.0, MOVE_TIME * 0.6)
 	tween.tween_callback(_stumble_back)
-	tween.tween_property(_child, "position:z", stop, STEP_BACK_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(self, "track_z", stop, STEP_BACK_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_callback(_after_stumble)
 
 
@@ -373,7 +398,7 @@ func _stumble_back() -> void:
 func _do_move(t: float, form: String, obstacle_z: float, through: bool) -> void:
 	var from := obstacle_z + 1.4
 	var to := obstacle_z - 1.6 if through else obstacle_z + 0.6
-	_child.position.z = lerpf(from, to, t)
+	track_z = lerpf(from, to, t)
 	if form == RuleEngine.FORM_R:
 		_jump = sin(PI * t) * (LEAP_HEIGHT if through else 0.6)
 	else:
@@ -407,131 +432,201 @@ func _make_gate(word: String) -> Node3D:
 
 func _update_progress() -> void:
 	var progress := _trainer.station_progress()
-	_progress.text = Texts.HUB_PASSED if progress.passed else Texts.PRACTICE_PROGRESS % progress.correct
+	(_progress as ProgressRow).show_count(progress.correct, progress.needed, progress.passed)
 
 
 # --- 3D pieces ---
 
 func _build_ground() -> void:
-	_ground = Node3D.new()
-	_ground.name = "Ground"
-	add_child(_ground)
-	var grass := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(34, 260)
-	grass.mesh = plane
-	grass.material_override = RunProps.flat(Color(0.45, 0.72, 0.36))
-	grass.position = Vector3(-4, 0, -90)
-	_ground.add_child(grass)
-	var path := MeshInstance3D.new()
-	var strip := PlaneMesh.new()
-	strip.size = Vector2(RunProps.PATH_HALF * 2, 260)
-	path.mesh = strip
-	path.material_override = RunProps.flat(Color(0.9, 0.8, 0.58))
-	path.position = Vector3(0, 0.01, -90)
-	_ground.add_child(path)
-	var beach := MeshInstance3D.new()
-	var sand := PlaneMesh.new()
-	sand.size = Vector2(5, 260)
-	beach.mesh = sand
-	beach.material_override = RunProps.flat(Color(0.95, 0.88, 0.66))
-	beach.position = Vector3(14.5, -0.02, -90)
-	_ground.add_child(beach)
+	var ground := Node3D.new()
+	ground.name = "Ground"
+	add_child(ground)
+	var island: Node3D = preload("res://assets/models/island_loro.glb").instantiate()
+	ground.add_child(island)
 	var sea := MeshInstance3D.new()
 	var water := PlaneMesh.new()
-	water.size = Vector2(200, 260)
+	water.size = Vector2(700, 700)
 	sea.mesh = water
 	sea.material_override = load("res://assets/materials/sea.tres")
-	sea.position = Vector3(115, -0.1, -90)
-	_ground.add_child(sea)
+	sea.position = Vector3(-46, -0.1, 0)
+	ground.add_child(sea)
+	for hut: Vector3 in [Vector3(-10, 20, 1.5), Vector3(-9.5, 140, 8.5)]:  # x, turn, z: the hub's houses, a step back from the road
+		var model: Node3D = IslandLooks.house("daw_raw").instantiate()
+		model.position = Vector3(hut.x, 1.25, hut.z)
+		model.rotation_degrees.y = hut.y
+		ground.add_child(model)
 
 
-## Palms, rocks, huts and villagers on both sides of the path, ahead of the child.
+## The road's scenery from the island's file (RunRoute spots): palms on the coast and
+## villagers waiting for news in the village. Placed once; the island itself has the
+## trees, the parrots, the river, the bridge, the lookout and the falls.
 func _add_scenery() -> void:
-	var until := _child.position.z - SCENERY_AHEAD
-	while _scenery_until > until:
-		_scenery_until -= SCENERY_STEP
-		var z := _scenery_until
-		_add_side_piece(Vector3(-_rng.randf_range(5.5, 9.0), 0, z), _rng.randi_range(0, 9))
-		_add_side_piece(Vector3(_rng.randf_range(5.0, 11.5), 0, z + SCENERY_STEP / 2), _rng.randi_range(0, 6))
+	var holder := Node3D.new()
+	holder.name = "Scenery"
+	add_child(holder)
+	for spot: Dictionary in _route.spots:
+		var at := Vector3(spot.x, spot.y, spot.z)
+		var piece: Node3D
+		if spot.kind == "palm":
+			piece = preload("res://scenes/world/props/palm_tree.tscn").instantiate()
+			piece.rotation_degrees.y = _rng.randf_range(0, 360)
+		elif spot.kind == "villager":
+			piece = preload("res://scenes/world/props/person.tscn").instantiate()  # waiting for news
+			piece.shirt_color = VILLAGER_SHIRTS[_rng.randi_range(0, VILLAGER_SHIRTS.size() - 1)]
+			piece.animation = "wave" if _rng.randf() < 0.5 else "idle"
+			piece.rotation_degrees.y = float(spot.face)
+		else:
+			continue
+		piece.position = at
+		holder.add_child(piece)
+
+
+## Puts a gate, an obstacle or a coconut on the road at a track z (`tilt`: lies along a
+## slope, for the stream).
+func _put_on_road(node: Node3D, at_z: float, side := 0.0, tilt := false) -> void:
+	node.transform = _route.frame(at_z, side, 0.0, tilt)
+	node.set_meta("track_z", at_z)
+
+
+## Gates, obstacles and coconuts left behind the camera are freed.
+func _free_behind() -> void:
 	for node in _track.get_children():
-		if (node as Node3D).position.z > _child.position.z + BEHIND_FREE:
+		if float(node.get_meta("track_z", track_z)) > track_z + BEHIND_FREE:
 			_coconuts.erase(node)
 			node.queue_free()
 
 
-func _add_side_piece(at: Vector3, roll: int) -> void:
-	var piece: Node3D
-	if roll <= 4:
-		piece = preload("res://scenes/world/props/palm_tree.tscn").instantiate()
-		piece.rotation_degrees.y = _rng.randf_range(0, 360)
-	elif roll == 5:
-		piece = preload("res://assets/models/rock.glb").instantiate()
-		piece.scale = Vector3.ONE * _rng.randf_range(0.8, 1.4)
-	elif roll == 6:
-		piece = preload("res://scenes/world/props/person.tscn").instantiate()  # a villager waiting for news
-		piece.shirt_color = VILLAGER_SHIRTS[_rng.randi_range(0, VILLAGER_SHIRTS.size() - 1)]
-		piece.animation = "wave" if _rng.randf() < 0.5 else "idle"
-		piece.rotation_degrees.y = 90 if at.x < 0 else -90  # faces the path
-		at.x = signf(at.x) * 4.4
-	elif roll == 7:
-		piece = preload("res://assets/models/hut.glb").instantiate()
-		at.x = -12.0
-		piece.rotation_degrees.y = 90
-	else:
-		return
-	piece.position = at
-	_track.add_child(piece)
+## The child on the road: in its lane, up in a leap, facing along the road.
+func _place_child() -> void:
+	var place := _route.frame(track_z, _lane_x, _jump)
+	place.basis = place.basis * Basis(Vector3.UP, PI)  # the model faces +z
+	_child.transform = place
 
 
 ## Two or three coconuts on random lanes between the child and the gate (for fun).
 func _add_coconuts() -> void:
 	for i in _rng.randi_range(2, 3):
 		var nut := RunProps.coconut()
-		nut.position = Vector3(RunLook.lane_x(_rng.randi_range(0, 2)), 0, _child.position.z - 8.0 - i * 6.0)
+		var x := RunLook.lane_x(_rng.randi_range(0, 2))
+		_put_on_road(nut, track_z - 8.0 - i * 6.0, x)
+		nut.set_meta("lane_x", x)
 		_track.add_child(nut)
 		_coconuts.append(nut)
 
 
 func _pick_coconuts() -> void:
 	for nut: Node3D in _coconuts.duplicate():
-		if absf(nut.position.z - _child.position.z) < COCONUT_REACH and absf(nut.position.x - _child.position.x) < COCONUT_REACH:
+		if absf(float(nut.get_meta("track_z")) - track_z) < COCONUT_REACH \
+				and absf(float(nut.get_meta("lane_x")) - _lane_x) < COCONUT_REACH:
 			_coconuts.erase(nut)
 			coconuts += 1
 			_coconut_label.text = Texts.RUN_COCONUTS % coconuts
 			var tween := nut.create_tween()
-			tween.tween_property(nut, "position:y", 1.8, 0.25)
+			tween.tween_property(nut, "position", nut.position + Vector3.UP * 1.8, 0.25)
 			tween.parallel().tween_property(nut, "scale", Vector3.ONE * 0.1, 0.25)
 			tween.tween_callback(nut.queue_free)
 
 
 ## The loro flies ahead of the child, bobbing (its own animation flaps the wings).
 func _fly_parrot() -> void:
-	# Off to the right of the path, so the gate's sign never hides it.
-	_parrot.position = _child.position + Vector3(2.2 + sin(_clock * 0.9) * 0.8, 3.0 + sin(_clock * 2.6) * 0.25 - _jump * 0.5, -5.0)
-	_parrot.rotation_degrees.y = 180
+	# Off to the right of the road, so the gate's sign never hides it.
+	var place := _route.frame(track_z - 5.0, _lane_x + 2.2 + sin(_clock * 0.9) * 0.8,
+			3.0 + sin(_clock * 2.6) * 0.25 + _jump * 0.5)
+	place.basis = place.basis * Basis(Vector3.UP, PI)  # the model faces +z
+	_parrot.transform = place
 
 
-func _follow_camera() -> void:
-	var at := Vector3(_child.position.x * 0.5, 0, _child.position.z)
-	_camera.position = at + CAMERA_BEHIND
-	_camera.look_at(at + CAMERA_LOOK)
+## Behind and above the child, looking down the road ahead; eased, so the bends and the
+## slopes turn the view smoothly.
+func _follow_camera(delta: float) -> void:
+	var from := _route.frame(track_z + 7.5, _lane_x * 0.5, 4.2).origin
+	var to := _route.frame(track_z - 10.0, _lane_x * 0.5, -1.3).origin
+	# On a sharp bend (the hairpins) the road ahead swings across: look nearer the child,
+	# so the child stays in the middle of the view.
+	var turn := _route.forward(track_z + 6.0).angle_to(_route.forward(track_z - 8.0))
+	var near := _route.frame(track_z - 2.0, _lane_x, -0.4).origin
+	to = to.lerp(near, clampf((turn - 0.5) / 1.6, 0.0, 0.8))
+	if not _camera_ready or instant or delta <= 0.0:
+		_camera.position = from
+		_camera_ready = true
+	else:
+		_camera.position = _camera.position.lerp(from, 1.0 - exp(-8.0 * delta))
+	_camera.look_at(to)
 
 
 ## Mist by help level: none at full help, light at medium, thick at none (the contest).
+## The mist lies over the stream or log just past the gate (a bank of soft clouds), not
+## over the whole island, so the road, the trees and the sea stay clear.
 func _set_mist(help_level: int) -> void:
-	var density := RunLook.mist(help_level)
+	_mist_level = RunLook.mist(help_level)
+	var alpha := 0.0 if RunLook.mist(0) <= 0.0 else 0.97 * _mist_level / RunLook.mist(0)
+	_environment.fog_enabled = false
 	if _mist_tween:
 		_mist_tween.kill()
-	_environment.fog_enabled = true
-	_environment.fog_light_color = MIST_COLOUR
+	var colour := Color(MIST_COLOUR, alpha)
 	if instant or not is_inside_tree():
-		_environment.fog_density = density
-		_environment.background_color = SKY.lerp(MIST_COLOUR, density / RunLook.mist(0))
+		_mist_material.albedo_color = colour
+		_mist_bank.visible = alpha > 0.0
 		return
-	_mist_tween = create_tween().set_parallel()
-	_mist_tween.tween_property(_environment, "fog_density", density, 0.6)
-	_mist_tween.tween_property(_environment, "background_color", SKY.lerp(MIST_COLOUR, density / RunLook.mist(0)), 0.6)
+	_mist_bank.visible = true
+	_mist_tween = create_tween()
+	_mist_tween.tween_property(_mist_material, "albedo_color", colour, 0.6)
+	if alpha <= 0.0:
+		_mist_tween.tween_callback(func() -> void: _mist_bank.visible = false)
+
+
+## A curtain of soft mist just past the gate: flat sheets that always face the camera,
+## each a white glow that fades to nothing at its edges, drifting slowly. Together they
+## hide the stream or log at low help; the rest of the island stays clear.
+func _make_mist_bank() -> void:
+	_mist_bank = Node3D.new()
+	_mist_bank.name = "MistBank"
+	add_child(_mist_bank)
+	var glow := GradientTexture2D.new()
+	glow.fill = GradientTexture2D.FILL_RADIAL
+	glow.fill_from = Vector2(0.5, 0.5)
+	glow.fill_to = Vector2(1.0, 0.5)
+	glow.width = 128
+	glow.height = 128
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 1))
+	fade.set_color(1, Color(1, 1, 1, 0))
+	fade.add_point(0.45, Color(1, 1, 1, 0.75))
+	glow.gradient = fade
+	_mist_material = StandardMaterial3D.new()
+	_mist_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mist_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_mist_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_mist_material.albedo_texture = glow
+	_mist_material.albedo_color = Color(MIST_COLOUR, 0.0)
+	_mist_material.disable_receive_shadows = true
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for row in 3:
+		for i in 4:
+			var sheet := MeshInstance3D.new()
+			var quad := QuadMesh.new()
+			var size := rng.randf_range(4.5, 6.0)
+			quad.size = Vector2(size * 1.3, size)
+			sheet.mesh = quad
+			sheet.material_override = _mist_material
+			sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var at := Vector3(-4.5 + i * 3.0 + rng.randf_range(-0.5, 0.5), 1.4 + row * 0.5, -0.5 - row * 1.4)
+			sheet.position = at
+			sheet.set_meta("home", at)
+			sheet.set_meta("phase", rng.randf_range(0.0, TAU))
+			_mist_bank.add_child(sheet)
+	_mist_bank.visible = false
+
+
+## The mist sheets drift a little from side to side and breathe up and down.
+func _drift_mist() -> void:
+	if not _mist_bank.visible:
+		return
+	for sheet: Node3D in _mist_bank.get_children():
+		var home: Vector3 = sheet.get_meta("home")
+		var phase: float = sheet.get_meta("phase")
+		sheet.position = home + Vector3(sin(_clock * 0.35 + phase) * 0.6, sin(_clock * 0.5 + phase * 1.3) * 0.15, 0)
 
 
 # --- 2D pieces ---
@@ -565,6 +660,7 @@ func _build_ui() -> void:
 	var stats := HudStats.new()
 	stats.area_id = area_id
 	_ui.add_child(stats)
+	_stats = stats
 
 	var top := HBoxContainer.new()
 	top.position = Vector2(16, 16)
@@ -572,11 +668,13 @@ func _build_ui() -> void:
 	var back := UiKit.button(Texts.BACK, UiKit.BACK_COLOR, 140)
 	back.pressed.connect(func() -> void: finished.emit(_pass_message))
 	top.add_child(back)
-	var title := _outlined(IslandScreen.STATION_NAMES.get(station_id, station_id), 34, 8)
+	var title := _outlined(Texts.STATION_TITLES.get(station_id, IslandScreen.STATION_NAMES.get(station_id, station_id)), 34, 8)
 	top.add_child(title)
 	_ui.add_child(top)
-	_progress = _outlined("", 22, 6)
-	_progress.position = Vector2(20, 92)
+	var row := ProgressRow.new()  # 8 stars that fill, not "Tama sa huling 10: 5/8"
+	row.kind = "star"
+	_progress = row
+	_progress.position = Vector2(20, 96)
 	_ui.add_child(_progress)
 	_coconut_label = _outlined("", 22, 6)
 	_coconut_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)

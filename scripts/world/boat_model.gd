@@ -59,6 +59,10 @@ static func make() -> Node3D:
 	rig.add_child(_rod(Vector3(0, FLOOR, 0), Vector3(0, 3.6, 0), 0.06, WOOD))
 	rig.add_child(_sail([Vector3(0, 3.5, 0.05), Vector3(0, 0.95, 0.05), Vector3(0, 0.95, -2.2)], SAIL))
 	rig.add_child(_sail([Vector3(0.01, 1.55, 0.05), Vector3(0.01, 1.2, 0.05), Vector3(0.01, 1.2, -1.77), Vector3(0.01, 1.55, -1.43)], SAIL_STRIPE))
+	# The sail fills and flutters in the breeze, more towards its free corner.
+	var wind := WindSway.add_to(rig, 2.25, 0.16, 0.035, Vector3(0, 0, -1), -0.05, 1.0, Vector3(1, 0, 0))
+	wind.only_named = "Sail"
+	wind.speed = 1.6
 	return boat
 
 

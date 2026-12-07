@@ -14,7 +14,7 @@ var obstacles: Array[Node3D] = []  ## nodes with metadata "block_radius"
 @onready var _body: Node3D = $Body
 
 
-func _physics_process(delta: float) -> void:
+func _process(delta: float) -> void:  # every drawn frame, so the camera follows smoothly
 	var direction := joystick_direction
 	var keys := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	if keys != Vector2.ZERO:

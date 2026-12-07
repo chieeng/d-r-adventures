@@ -50,6 +50,7 @@ var _clock := 0.0
 
 var _ui: Control
 var _sign: Plank  ## the word before, on a wooden sign over the fish
+var _stats: HudStats  ## the coins and lamps box (rewards fly to it)
 var _sentence: RichTextLabel
 var _feedback: Label
 var _feedback_panel: PanelContainer
@@ -133,6 +134,7 @@ func choose(word: String) -> Dictionary:
 		_bite()
 	var result: Dictionary = Store.answer(_trainer, word, Time.get_ticks_msec() - _started_ms)
 	_update_progress()
+	_react(result)
 	if result.correct:
 		_land(result)
 	else:
@@ -352,6 +354,7 @@ func _build_ui() -> void:
 	var stats := HudStats.new()
 	stats.area_id = area_id
 	_ui.add_child(stats)
+	_stats = stats
 
 	var top := HBoxContainer.new()
 	top.position = Vector2(16, 16)
@@ -359,15 +362,13 @@ func _build_ui() -> void:
 	var back := UiKit.button(Texts.BACK, UiKit.BACK_COLOR, 140)
 	back.pressed.connect(func() -> void: finished.emit(_pass_message))
 	top.add_child(back)
-	var title := UiKit.label(IslandScreen.STATION_NAMES.get(station_id, station_id), 34, Color.WHITE)
+	var title := UiKit.label(Texts.STATION_TITLES.get(station_id, IslandScreen.STATION_NAMES.get(station_id, station_id)), 34, Color.WHITE)
 	title.add_theme_color_override("font_outline_color", Color(0.1, 0.2, 0.3))
 	title.add_theme_constant_override("outline_size", 8)
 	top.add_child(title)
 	_ui.add_child(top)
-	_progress = UiKit.label("", 22, Color.WHITE)
-	_progress.add_theme_color_override("font_outline_color", Color(0.1, 0.2, 0.3))
-	_progress.add_theme_constant_override("outline_size", 6)
-	_progress.position = Vector2(20, 92)
+	_progress = ProgressRow.new()  # 8 fish that fill, not "Tama sa huling 10: 5/8"
+	_progress.position = Vector2(20, 96)
 	_ui.add_child(_progress)
 
 	# The word before, on a wooden sign over the fish (help: the ending glows).
@@ -469,9 +470,27 @@ func _say(lines: Array[String], colour: Color) -> void:
 		_talk(_tibo)
 
 
+## The feedback bundle for an answer (Juice): sound, sparkles and the coin flying to the
+## HUD for a right one; a soft sound and a shake of the word for a miss.
+func _react(result: Dictionary) -> void:
+	if not is_inside_tree():
+		return
+	var board := _miss_board()
+	var at := board.get_global_rect().get_center() if board and board.visible else _ui.get_viewport_rect().size / 2.0
+	if result.correct:
+		Juice.correct(_ui, at, _stats, result)
+	else:
+		Juice.miss(_ui, board)
+
+
+## What shakes on a miss (and where the sparkles start): the word sign over the fish.
+func _miss_board() -> Control:
+	return _sign
+
+
 func _update_progress() -> void:
 	var progress := _trainer.station_progress()
-	_progress.text = Texts.HUB_PASSED if progress.passed else Texts.PRACTICE_PROGRESS % progress.correct
+	(_progress as ProgressRow).show_count(progress.correct, progress.needed, progress.passed)
 
 
 func _wiggle(button: Control) -> void:

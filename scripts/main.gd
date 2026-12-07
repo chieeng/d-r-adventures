@@ -5,6 +5,7 @@ extends Node
 ## Mang Ambo builds the boat (REQ-201) through Boat and Store.
 
 const HOME_ISLAND := preload("res://scenes/world/home_island.tscn")
+const ISLAND_HUB := preload("res://scenes/world/island_hub.tscn")
 const PAMPANG := preload("res://scenes/world/pampang.tscn")
 const PALENGKE := preload("res://scenes/world/palengke.tscn")
 const PALIGSAHAN := preload("res://scenes/world/paligsahan.tscn")
@@ -62,11 +63,13 @@ func show_sea(start_area: String = "") -> void:
 	_switch_to(sea)
 
 
-func show_island(area_id: String, message: String = "") -> void:
+## `from_station`: the station just played, so the child starts beside its villager.
+func show_island(area_id: String, message: String = "", from_station: String = "") -> void:
 	Store.current.last_area = area_id
 	Store.save()
-	var hub := IslandScreen.new()
+	var hub: IslandScreen = ISLAND_HUB.instantiate()
 	hub.area_id = area_id
+	hub.came_from = from_station
 	hub.station_chosen.connect(show_station.bind(area_id))
 	hub.to_sea.connect(show_sea.bind(area_id))
 	_switch_to(hub)
@@ -94,7 +97,7 @@ func show_station(station_id: String, area_id: String) -> void:
 		station = StationScreen.new()
 	station.area_id = area_id
 	station.station_id = station_id
-	station.finished.connect(func(message: String) -> void: show_island(area_id, message))
+	station.finished.connect(func(message: String) -> void: show_island(area_id, message, station_id))
 	_switch_to(station)
 
 

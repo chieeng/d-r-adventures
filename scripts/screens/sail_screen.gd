@@ -15,8 +15,6 @@ extends Node3D
 
 signal docked(area_id: String)  ## "" = home island
 
-const ISLAND_SCENE := preload("res://assets/models/island_home.glb")
-const PALM_SCENE := preload("res://scenes/world/props/palm_tree.tscn")
 const PERSON_SCENE := preload("res://scenes/world/props/person.tscn")
 const RAFT_SCENE := preload("res://assets/models/raft.glb")
 const DOCK_SCENE := preload("res://assets/models/dock.glb")
@@ -31,10 +29,12 @@ const CAMERA_CLOSE_PITCH := -22.0
 const CAMERA_WIDE := 44.0         ## where the zoom starts when leaving a dock
 const CAMERA_WIDE_PITCH := -43.0
 const ZOOM_TIME := 1.2
+const SPEED_UP := 5.0    ## how fast the vessel reaches full speed when the joystick is held
+const SLOW_DOWN := 2.2   ## how fast it drifts to a stop when let go
 const RAFT_TOP := 0.48  ## height of the raft's deck (raft.glb)
 const TAG_INSET := 110.0      ## how far from the left, right and bottom edges the tags sit
-const TAG_INSET_TOP := 200.0  ## keeps tags below the hint line and the HUD box
-const TAG_VIEW_DISTANCE := 70.0  ## further than this an island is lost in the haze
+const TAG_INSET_TOP := 96.0  ## just under the hint line; the HUD box is kept clear by tag_no_go()
+const NAME_GAP := Vector2(260, 56)  ## floating names closer than this on screen would cover each other
 const TAG_OPEN := Color(0.2, 0.55, 0.35, 0.92)
 const TAG_CLOSED := Color(0.45, 0.43, 0.4, 0.85)
 
@@ -56,6 +56,10 @@ var _at_buoys := false
 var _buoy_line := ""  ## the hint for the buoys the vessel is stopped at
 var _hint := ""
 var _child: Node3D  ## the learner's child on the vessel
+var _velocity := Vector3.ZERO  ## the vessel speeds up and slows down instead of jumping
+var _turn_rate := 0.0  ## radians per second the vessel is turning now (it leans into turns)
+var _wave_time := 0.0
+var _wake: CPUParticles3D
 
 
 func _ready() -> void:
@@ -79,27 +83,89 @@ func _ready() -> void:
 	zoom.tween_property(_camera, "pitch_degrees", CAMERA_CLOSE_PITCH, ZOOM_TIME)
 
 
-func _physics_process(delta: float) -> void:
+func _process(delta: float) -> void:  # every drawn frame, so the camera follows smoothly
 	var direction := _joystick
 	var keys := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	if keys != Vector2.ZERO:
 		direction = keys
 	direction = direction.limit_length(1.0)
-	if direction != Vector2.ZERO:
-		var step := _camera.flat_direction(direction) * _speed * delta  # up = away from the camera
-		var wanted := _keep_off_islands(_vessel.position + step)
+	var wanted_velocity := _camera.flat_direction(direction) * _speed  # up = away from the camera
+	var rate := SPEED_UP if direction != Vector2.ZERO else SLOW_DOWN
+	_velocity = _velocity.lerp(wanted_velocity, 1.0 - exp(-rate * delta))
+	var turn := 0.0
+	if _velocity.length() > 0.05:
+		var wanted := _keep_off_islands(_vessel.position + _velocity * delta)
 		var target := SeaLayout.keep_inside(wanted, _has_boat)
 		_at_buoys = not target.is_equal_approx(wanted)
 		if _at_buoys:
 			_buoy_line = SeaLayout.buoy_line(wanted, _has_boat)
-		_vessel.position = target
-		_vessel.rotation.y = lerp_angle(_vessel.rotation.y, atan2(step.x, step.z), 1.0 - exp(-8.0 * delta))
+		if not target.is_equal_approx(_vessel.position + _velocity * delta):
+			_velocity = (target - _vessel.position) / delta  # stopped by the buoys or an island
+		_vessel.position = Vector3(target.x, _vessel.position.y, target.z)
+		if _velocity.length() > 0.3:
+			var before := _vessel.rotation.y
+			_vessel.rotation.y = lerp_angle(before, atan2(_velocity.x, _velocity.z), 1.0 - exp(-6.0 * delta))
+			turn = angle_difference(before, _vessel.rotation.y) / delta
+	_turn_rate = lerpf(_turn_rate, turn, 1.0 - exp(-6.0 * delta))
+	_ride_the_waves(delta)
 	_check_docks()
+	_update_name_tags()
 	_tags.queue_redraw()
 	_ring_time += delta
 	var pulse := 1.0 + 0.12 * sin(_ring_time * 4.0)
 	for ring in _rings:
 		ring.scale = Vector3(pulse, 1, pulse)
+
+
+## The vessel bobs and rolls on the waves, dips its nose as it speeds up and leans into
+## turns; a white wake trails behind it while it moves. Looks only: where it is stays the same.
+func _ride_the_waves(delta: float) -> void:
+	_wave_time += delta
+	var speed := Vector2(_velocity.x, _velocity.z).length()
+	var calm := 0.6 if _has_boat else 1.0  # the bigger bangka rocks less
+	_vessel.position.y = sin(_wave_time * 1.7) * 0.07 * calm
+	_vessel.rotation.x = sin(_wave_time * 1.15 + 0.6) * 0.035 * calm - speed * 0.004
+	_vessel.rotation.z = sin(_wave_time * 1.35) * 0.05 * calm - clampf(_turn_rate * 0.12, -0.14, 0.14)
+	if _wake:
+		_wake.emitting = speed > 0.8
+
+
+## A trail of white foam behind the vessel (world space, so it stays where it was made).
+func _make_wake(stern_z: float, width: float) -> CPUParticles3D:
+	var wake := CPUParticles3D.new()
+	wake.name = "Wake"
+	wake.position = Vector3(0, 0.02, stern_z)
+	wake.local_coords = false
+	wake.amount = 36
+	wake.lifetime = 1.8
+	wake.emitting = false
+	var foam := PlaneMesh.new()
+	foam.size = Vector2(0.5, 0.5)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	foam.material = mat
+	wake.mesh = foam
+	wake.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	wake.emission_box_extents = Vector3(width, 0, 0.1)
+	wake.direction = Vector3(0, 0, -1)
+	wake.spread = 25.0
+	wake.gravity = Vector3.ZERO
+	wake.initial_velocity_min = 0.2
+	wake.initial_velocity_max = 0.6
+	wake.angle_min = 0.0
+	wake.angle_max = 360.0
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.6))
+	grow.add_point(Vector2(1, 2.4))
+	wake.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 0.6))
+	fade.set_color(1, Color(1, 1, 1, 0.0))
+	wake.color_ramp = fade
+	return wake
 
 
 ## Moves the camera `weight` of the way to its place behind the vessel (FollowCamera:
@@ -128,6 +194,33 @@ func _draw_edge_tags() -> void:
 		_tags.draw_colored_polygon(PackedVector2Array([tip, base + side * SeaLayout.ARROW_HALF_WIDTH, base - side * SeaLayout.ARROW_HALF_WIDTH]), colour)
 
 
+## The names floating over the islands in view. Where two would cover each other (far
+## islands close together near the horizon) only the nearer island's name shows, and none
+## covers the hint line at the top.
+func _update_name_tags() -> void:
+	if _camera == null or _tags == null:
+		return
+	var view := _tags.size
+	var hint: Label = _hud.get_node("Hint")
+	var order := _islands.duplicate()
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return _vessel.position.distance_to(a.centre) < _vessel.position.distance_to(b.centre))
+	var shown: Array[Vector2] = []
+	for island: Dictionary in order:
+		var tag: Label3D = island.tag
+		var point := tag.global_position
+		var screen := _camera.unproject_position(point)
+		var free := not _camera.is_position_behind(point) and Rect2(Vector2.ZERO, view).grow(-30).has_point(screen) \
+			and screen.y > hint.offset_bottom + 24 \
+			and not Rect2(screen - NAME_GAP / 2.0, NAME_GAP).intersects(_hud.stats.content_rect())  # never over the coins and lamps
+		for other in shown:
+			if absf(other.x - screen.x) < NAME_GAP.x and absf(other.y - screen.y) < NAME_GAP.y:
+				free = false
+		tag.visible = free
+		if free:
+			shown.append(screen)
+
+
 ## The edge tags to draw now: {text, box, colour, forward, bounds}, placed so that no
 ## tag or arrow covers another, the joystick, the HUD box or the hint line.
 func edge_tags() -> Array[Dictionary]:
@@ -144,9 +237,8 @@ func edge_tags() -> Array[Dictionary]:
 		var offset := Vector2(centre_3d.x - _vessel.position.x, centre_3d.z - _vessel.position.z)
 		var point := centre_3d + Vector3(0, 2, 0)
 		var screen := _camera.unproject_position(point)
-		if offset.length() < TAG_VIEW_DISTANCE and not _camera.is_position_behind(point) \
-				and Rect2(Vector2.ZERO, view).grow(-30).has_point(screen):
-			continue  # in view: its floating tag is enough
+		if not _camera.is_position_behind(point) and Rect2(Vector2.ZERO, view).grow(-30).has_point(screen):
+			continue  # in view: its floating name (or a nearer island's) is enough
 		# The island's way on the screen (the camera turns, so this follows its heading).
 		var direction := _camera.screen_direction(Vector3(offset.x, 0, offset.y))
 		if direction.length() < 1.0:
@@ -182,7 +274,7 @@ func tag_no_go() -> Array[Rect2]:
 	var hint: Label = _hud.get_node("Hint")
 	return [
 		_hud.joystick.get_global_rect().grow(12),
-		_hud.stats.get_global_rect().grow(8),
+		_hud.stats.content_rect().grow(8),
 		Rect2(0, 0, _tags.size.x, hint.offset_bottom + 8),
 	]
 
@@ -353,13 +445,11 @@ func _build_world() -> void:
 
 
 func _add_island(centre: Vector3, island_name: String, talk_id: String) -> void:
-	var island: Node3D = ISLAND_SCENE.instantiate()
+	var island := IslandLooks.make(talk_id)  # Isla Bukal has its own hill and stream
 	island.scale = Vector3.ONE * ISLAND_SCALE
 	island.position = centre
+	island.rotation_degrees.y = float(island.get_meta("sea_turn"))
 	add_child(island)
-	var palm: Node3D = PALM_SCENE.instantiate()
-	palm.position = centre + Vector3(2, 0.8, -2)
-	add_child(palm)
 	var tag := Label3D.new()
 	tag.text = island_name
 	tag.font_size = 64
@@ -370,7 +460,7 @@ func _add_island(centre: Vector3, island_name: String, talk_id: String) -> void:
 	tag.pixel_size = 0.0008
 	tag.position = centre + Vector3(0, 5, 0)
 	add_child(tag)
-	_islands.append({"name": island_name, "centre": centre, "talk_id": talk_id})
+	_islands.append({"name": island_name, "centre": centre, "talk_id": talk_id, "tag": tag})
 	var spot := TalkSpot.new()
 	spot.talk_id = talk_id
 	spot.speaker = island_name
@@ -427,4 +517,6 @@ func _make_vessel() -> Node3D:
 	if Store.is_signed_in():
 		_child.shirt_color = IslaKo.SHIRTS[clampi(int(Store.current.shirt), 0, IslaKo.SHIRTS.size() - 1)].color
 	vessel.add_child(_child)
+	_wake = _make_wake(-2.4 if _has_boat else -1.2, 0.5 if _has_boat else 0.7)
+	vessel.add_child(_wake)
 	return vessel

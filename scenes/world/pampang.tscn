@@ -9,7 +9,7 @@
 [ext_resource type="PackedScene" path="res://scenes/world/props/person.tscn" id="7_person"]
 [ext_resource type="PackedScene" path="res://assets/models/rod.glb" id="8_rod"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/blob_shadow.tscn" id="9_shadow"]
-[ext_resource type="PackedScene" path="res://assets/models/hut.glb" id="10_hut"]
+[ext_resource type="PackedScene" path="res://assets/models/house_bukal.glb" id="10_hut"]
 
 [ext_resource type="PackedScene" path="res://scenes/world/props/cat.tscn" id="12_cat"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/gull.tscn" id="13_gull"]

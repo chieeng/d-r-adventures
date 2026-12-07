@@ -1,0 +1,199 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/screens/island_screen.gd" id="1_script"]
+[ext_resource type="Material" path="res://assets/materials/sea.tres" id="2_sea"]
+[ext_resource type="PackedScene" path="res://assets/models/island_bukal.glb" id="3_island"]
+[ext_resource type="PackedScene" path="res://assets/models/dock.glb" id="4_dock"]
+[ext_resource type="PackedScene" path="res://assets/models/raft.glb" id="5_raft"]
+[ext_resource type="PackedScene" path="res://assets/models/hut.glb" id="6_hut"]
+[ext_resource type="PackedScene" path="res://assets/models/rock.glb" id="7_rock"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/palm_tree.tscn" id="8_palm"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/person.tscn" id="9_person"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/blob_shadow.tscn" id="10_shadow"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/cat.tscn" id="11_cat"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/gull.tscn" id="12_gull"]
+[ext_resource type="Script" path="res://scripts/world/follow_camera.gd" id="13_camera"]
+[ext_resource type="Script" path="res://scripts/world/player.gd" id="14_player"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="15_hud"]
+[ext_resource type="Script" path="res://scripts/world/float_bob.gd" id="16_bob"]
+
+[sub_resource type="Environment" id="Environment_day"]
+background_mode = 1
+background_color = Color(0.62, 0.83, 0.95, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.86, 0.91, 1, 1)
+ambient_light_energy = 0.55
+fog_enabled = true
+fog_light_color = Color(0.62, 0.83, 0.95, 1)
+fog_density = 0.0025
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_sea"]
+size = Vector2(1000, 1000)
+
+[node name="IslandHub" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_day")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5736, 0.8192, 0, -0.8192, 0.5736, 0, 20, 0)
+light_color = Color(1, 0.96, 0.88, 1)
+light_energy = 1.1
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.8796, 0.4756, 0, -0.4756, 0.8796, 4, 19.5, 33)
+current = true
+fov = 55.0
+script = ExtResource("13_camera")
+keep_out_of_ground = true
+
+[node name="Ground" type="Node3D" parent="."]
+
+[node name="Sea" type="MeshInstance3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_sea")
+material_override = ExtResource("2_sea")
+
+[node name="Island" parent="Ground" instance=ExtResource("3_island")]
+
+[node name="Dock" parent="." instance=ExtResource("4_dock")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 2)
+
+[node name="Raft" parent="." instance=ExtResource("5_raft")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0, 4.7)
+
+[node name="Bob" type="Node" parent="Raft"]
+script = ExtResource("16_bob")
+
+[node name="Village" type="Node3D" parent="."]
+
+[node name="Hut1" type="Node3D" parent="Village"]
+transform = Transform3D(0.9397, 0, 0.342, 0, 1, 0, -0.342, 0, 0.9397, -8.5, 1.25, 1.5)
+metadata/block_radius = 1.75
+
+[node name="Model" parent="Village/Hut1" instance=ExtResource("6_hut")]
+
+[node name="BlobShadow" parent="Village/Hut1" instance=ExtResource("10_shadow")]
+transform = Transform3D(3.8, 0, 0, 0, 1, 0, 0, 0, 3.8, 0, 0.03, 0)
+
+[node name="Hut2" type="Node3D" parent="Village"]
+transform = Transform3D(-0.766, 0, 0.6428, 0, 1, 0, -0.6428, 0, -0.766, -8, 1.25, 8.5)
+metadata/block_radius = 1.75
+
+[node name="Model" parent="Village/Hut2" instance=ExtResource("6_hut")]
+
+[node name="BlobShadow" parent="Village/Hut2" instance=ExtResource("10_shadow")]
+transform = Transform3D(3.8, 0, 0, 0, 1, 0, 0, 0, 3.8, 0, 0.03, 0)
+
+[node name="Palm1" parent="Village" instance=ExtResource("8_palm")]
+transform = Transform3D(1.1, 0, 0, 0, 1.1, 0, 0, 0, 1.1, 8, 1.0, -10)
+
+[node name="Palm2" parent="Village" instance=ExtResource("8_palm")]
+transform = Transform3D(-0.9, 0, 0, 0, 0.9, 0, 0, 0, -0.9, -13, 1.0, -1)
+
+[node name="Palm3" parent="Village" instance=ExtResource("8_palm")]
+transform = Transform3D(0.7071, 0, -0.7071, 0, 1, 0, 0.7071, 0, 0.7071, -12.5, 1.25, 6.5)
+
+[node name="Palm4" parent="Village" instance=ExtResource("8_palm")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 6, 1.25, 8.5)
+
+[node name="Palm5" parent="Village" instance=ExtResource("8_palm")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 1.25, -12)
+
+[node name="Palm6" parent="Village" instance=ExtResource("8_palm")]
+transform = Transform3D(0.9, 0, 0.3, 0, 1, 0, -0.3, 0, 0.9, 0.6, 1.25, 11)
+
+[node name="Palm7" parent="Village" instance=ExtResource("8_palm")]
+transform = Transform3D(-0.7, 0, 0.7, 0, 1, 0, -0.7, 0, -0.7, -5.2, 1.25, 13)
+
+[node name="Palm8" parent="Village" instance=ExtResource("8_palm")]
+transform = Transform3D(1, 0, 0, 0, 1.1, 0, 0, 0, 1, -16, 1.0, 3.5)
+
+[node name="Rock1" parent="Village" instance=ExtResource("7_rock")]
+transform = Transform3D(1.3, 0, 0, 0, 1.1, 0, 0, 0, 1.2, 12.5, 0.75, -5)
+metadata/block_radius = 1.3
+
+[node name="Rock2" parent="Village" instance=ExtResource("7_rock")]
+transform = Transform3D(0, 0, -1, 0, 0.9, 0, 1, 0, 0, -15.5, 0.7, 9)
+metadata/block_radius = 0.9
+
+[node name="Rock3" parent="Village" instance=ExtResource("7_rock")]
+transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, 13.4, 0.55, -3.4)
+metadata/block_radius = 0.6
+
+[node name="Cat" parent="Village" instance=ExtResource("11_cat")]
+transform = Transform3D(1.299, 0, 0.75, 0, 1.5, 0, -0.75, 0, 1.299, 4.6, 1.25, 3.4)
+
+[node name="Gull1" parent="Village" instance=ExtResource("12_gull")]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, 0, 0, 1.5, 4, 8, 0)
+
+[node name="Gull2" parent="Village" instance=ExtResource("12_gull")]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, 0, 0, 1.5, -4, 9, -2)
+
+[node name="Places" type="Node3D" parent="."]
+
+[node name="Shore" type="Marker3D" parent="Places"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.6, 1.25, -1.6)
+
+[node name="Stall" type="Marker3D" parent="Places"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.8, 1.25, 5.2)
+
+[node name="Plaza" type="Marker3D" parent="Places"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1.25, -5.5)
+
+[node name="Beach" type="Marker3D" parent="Places"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 1.0, 6.4)
+
+[node name="Raft" type="Marker3D" parent="Places"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.6, 1.04, 2)
+
+[node name="People" type="Node3D" parent="."]
+
+[node name="MangTibo" parent="People" instance=ExtResource("9_person")]
+transform = Transform3D(0, 0, 1.1, 0, 1.1, 0, -1.1, 0, 0, 9.6, 1.25, -1.6)
+shirt_color = Color(0.96, 0.94, 0.88, 1)
+pants_color = Color(0.42, 0.33, 0.22, 1)
+hair_color = Color(0.85, 0.83, 0.8, 1)
+hat = 1
+moustache = true
+long_pants = true
+
+[node name="Mensahero" parent="People" instance=ExtResource("9_person")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 9.6, 1.25, -1.6)
+shirt_color = Color(0.3, 0.62, 0.4, 1)
+pants_color = Color(0.25, 0.25, 0.3, 1)
+hat = 3
+sash = true
+
+[node name="AlingNena" parent="People" instance=ExtResource("9_person")]
+transform = Transform3D(0, 0, 1.1, 0, 1.1, 0, -1.1, 0, 0, 1.7, 1.25, 5.2)
+shirt_color = Color(0.86, 0.42, 0.62, 1)
+pants_color = Color(0.35, 0.3, 0.45, 1)
+hair_bun = true
+apron = true
+
+[node name="Kapitan" parent="People" instance=ExtResource("9_person")]
+transform = Transform3D(1.05, 0, 0, 0, 1.05, 0, 0, 0, 1.05, -1.2, 1.25, -5.1)
+shirt_color = Color(0.96, 0.93, 0.8, 1)
+pants_color = Color(0.2, 0.2, 0.24, 1)
+hat = 2
+moustache = true
+long_pants = true
+
+[node name="Mangingisda" parent="People" instance=ExtResource("9_person")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 10, 1.0, 6.4)
+shirt_color = Color(0.25, 0.45, 0.75, 1)
+pants_color = Color(0.4, 0.32, 0.22, 1)
+hat = 1
+
+[node name="Player" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 1.25, 2)
+script = ExtResource("14_player")
+
+[node name="Body" parent="Player" instance=ExtResource("9_person")]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, 0, 0, 0)
+shirt_color = Color(0.95, 0.75, 0.2, 1)
+
+[node name="HUD" parent="." instance=ExtResource("15_hud")]

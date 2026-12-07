@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://scripts/screens/contest_screen.gd" id="2_script"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/person.tscn" id="3_person"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/blob_shadow.tscn" id="4_shadow"]
+[ext_resource type="Script" path="res://scripts/world/wind_sway.gd" id="5_wind"]
 
 [sub_resource type="StandardMaterial3D" id="Material_pole"]
 albedo_color = Color(0.55, 0.38, 0.2, 1)
@@ -268,3 +269,13 @@ pants_color = Color(0.2, 0.2, 0.24, 1)
 hat = 2
 sash = true
 long_pants = true
+
+[node name="Wind" type="Node" parent="Banderitas"]
+script = ExtResource("5_wind")
+only_named = "Flag"
+lever_start = -0.25
+lever_length = 0.5
+lever_power = 1.0
+sway = 0.08
+flutter = 0.05
+speed = 2.2

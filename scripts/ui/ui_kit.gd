@@ -80,6 +80,7 @@ static func button(text: String, color := GO_COLOR, min_width := 220.0) -> Butto
 		style.content_margin_left = 20
 		style.content_margin_right = 20
 		b.add_theme_stylebox_override(state, style)
+	b.pressed.connect(func() -> void: Sfx.play(b, "tap"))
 	return b
 
 

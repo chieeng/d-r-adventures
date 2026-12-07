@@ -154,4 +154,6 @@ static func _banderitas() -> Node3D:
 		flag.position = Vector3(x, RunProps.GATE_HEIGHT - 0.45, 0.02)
 		flag.rotation_degrees.z = 180  # point down
 		string.add_child(flag)
+	var wind := WindSway.add_to(string, 0.5, 0.08, 0.05, Vector3.UP, -0.25, 1.0)  # the tips flutter
+	wind.speed = 2.2
 	return string

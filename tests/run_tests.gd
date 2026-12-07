@@ -1151,6 +1151,17 @@ func test_hud_today_stops_at_the_daily_goal() -> void:
 	check(Texts.TODAY.ends_with("/%d" % Trainer.DAILY_GOAL), "the HUD text and the daily goal agree")
 
 
+func test_talk_panel_shows_one_sentence_at_a_time() -> void:
+	var talk := preload("res://scripts/ui/talk_panel.gd")
+	var ambo: PackedStringArray = talk.pages_of("Ako si Mang Ambo, gumagawa ng bangka. Manalo ka sa paligsahan sa Isla Bukal at mag-ipon ng 50 barya. Gagawin kong bangkang pangisda ang balsa mo!")
+	check_eq(ambo.size(), 3, "Mang Ambo's long talk is three pages")
+	check_eq(ambo[2], "Gagawin kong bangkang pangisda ang balsa mo!", "the last page is the last sentence")
+	var hut: PackedStringArray = talk.pages_of("Ito ang bahay mo. Gusto mo bang tingnan ang Isla Ko?")
+	check_eq(hut.size(), 1, "a very short first sentence joins the next one")
+	check_eq(talk.pages_of("Isa lang").size(), 1, "a line with no full stop is one page")
+	check_eq(talk.pages_of("May 2.5 na barya ka.").size(), 1, "a dot inside a number does not cut the line")
+
+
 # --- the sea (REQ-104) ---
 
 func test_sea_buoys_hold_every_side() -> void:

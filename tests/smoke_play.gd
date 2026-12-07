@@ -36,6 +36,13 @@ func _run() -> void:
 	check(_main.screen().has_signal("talk_chosen"), "home island after sign-in")
 	var hud: CanvasLayer = _main.screen().get_node("HUD")
 	check(hud.stats.visible, "HUD stats shown")
+	var home: Node = _main.screen()
+	check_eq(home.new_signs().size(), 3, "a new player sees '!' over the hut, Mang Ambo and the dock")
+	check_eq(home.medals_shown(), 0, "no medals on the stand yet")
+	check(not home.lamp_lit(0) and not home.lamp_lit(1), "the signpost's lanterns are dark")
+	home._seen_place("hut")
+	check(not home.new_signs().has("hut"), "the hut's '!' goes once the child has been there")
+	check(store.current.seen_hints.has("talk_hut"), "and it is remembered")
 
 	# Hut opens Isla Ko, Balik closes it.
 	_main.screen().talk_chosen.emit("hut")
@@ -74,10 +81,23 @@ func _run() -> void:
 	sea._hud.talk_panel._answer(true)
 	await _frames(2)
 	check(_is(_main.screen(), "island_screen"), "Dumaong opens the island hub")
+	await _check_hub_villagers(_main.screen())
 
 	for station_id in ["pampang", "palengke", "paligsahan"]:
-		_main.screen().station_chosen.emit(station_id)
-		await _frames(2)
+		if station_id == "pampang":
+			# Through Mang Tibo's talk: "Mangisda", the camera glides to him, then the station.
+			var hub: Node = _main.screen()
+			hub._open_spot = null
+			hub._player.global_position = hub.talk_spot("pampang").global_position
+			await _frames(2)
+			check(hub._hud.talk_panel.visible, "Mang Tibo's talk opens beside him")
+			while hub._hud.talk_panel.next_page():
+				pass
+			hub._hud.talk_panel._on_first()
+			await create_timer(1.2).timeout
+		else:
+			_main.screen().station_chosen.emit(station_id)
+			await _frames(2)
 		var station: Node = _main.screen()
 		# Pampang and Paligsahan are 3D fishing scenes (cast first, then a move), Palengke
 		# is Aling Nena's stall; Isla Loro's stations are still 2D.
@@ -165,6 +185,12 @@ func _run() -> void:
 			station._on_next()
 		await _frames(2)
 		check(_is(_main.screen(), "island_screen"), "back to the hub after " + station_id)
+		var back: Node = _main.screen()
+		check_eq(back.sign_of(station_id), "passed", "a star over the villager after " + station_id)
+		var villager: Node3D = back.villager_of(station_id)
+		check(villager != null and back._player.global_position.distance_to(villager.global_position) < 6.0,
+			"the child starts beside the villager after " + station_id)
+		check(not back._hud.talk_panel.visible, "the talk does not pop open again after " + station_id)
 
 	check(store.current.areas.din_rin.mastered, "Isla Bukal medal")
 	check(store.current.areas.daw_raw.unlocked, "Isla Loro unlocked")
@@ -178,6 +204,9 @@ func _run() -> void:
 	_main.screen()._hud.talk_panel._answer(true)
 	await _frames(2)
 	check(_main.screen().has_signal("talk_chosen"), "docked at home")
+	check_eq(_main.screen().medals_shown(), 1, "the Isla Bukal medal hangs on the stand at home")
+	check(_main.screen().lamp_lit(0) and not _main.screen().lamp_lit(1), "Isla Bukal's lantern is lit")
+	check(not _main.screen().new_signs().has("hut"), "the hut's '!' stays gone")
 	var coins_before: int = store.current.coins
 	_main.screen().talk_chosen.emit("mang_ambo")
 	check(store.current.boat, "boat built")
@@ -207,6 +236,8 @@ func _run() -> void:
 	sea._hud.talk_panel._answer(true)
 	await _frames(2)
 	check(_is(_main.screen(), "island_screen") and _main.screen().area_id == "daw_raw", "docked at Isla Loro")
+	check(_main.screen().has_node("Bangka") and not _main.screen().get_node("Raft").visible,
+		"the bangka waits at Isla Loro's dock, not the raft")
 	await _play_isla_loro(store)
 
 	var saved := FileAccess.get_file_as_string("user://smoke_profiles.json")
@@ -217,14 +248,30 @@ func _run() -> void:
 	quit(0 if _failures.is_empty() else 1)
 
 
+## Isla Bukal's villagers: Mang Tibo's "!" (next), the others locked; the kapitan says
+## what to finish first and cannot be started; the raft at the dock goes to sea.
+func _check_hub_villagers(hub: Node) -> void:
+	check_eq(hub.sign_of("pampang"), "next", "Mang Tibo has the \"!\" sign")
+	check_eq(hub.sign_of("palengke"), "closed", "Aling Nena's stall is locked at first")
+	check_eq(hub.sign_of("paligsahan"), "closed", "the kapitan's contest is locked at first")
+	for id in ["pampang", "palengke", "paligsahan"]:
+		check(hub.villager_of(id) != null and hub.talk_spot(id) != null, "a villager offers " + id)
+	var kapitan: Node = hub.talk_spot("paligsahan")
+	check(kapitan.line.contains("Aling Nena") and kapitan.second_answer.is_empty(),
+		"the kapitan says to help Aling Nena first")
+	check(not hub.choose("paligsahan"), "a locked station does not start")
+	check(hub.talk_spot("sea") != null and hub.talk_spot("sea").line == Texts.HUB_RAFT_LINE, "the raft asks to go back to sea")
+	check(hub.get_node("Raft").visible and not hub.has_node("Bangka"), "the raft waits at Isla Bukal's dock (no boat yet)")
+	check_eq(hub._hud.get_node("Hint").text, Texts.HUB_FIND_NEXT, "arriving from the sea says to go to the \"!\"")
+	await _frames(1)
+
+
 ## Isla Loro (GDD 7.2): Takbo with a wrong move then the right one, played to its pass;
 ## the hub's Laot placeholder; the Paligsahan in full mist played to the medal.
 func _play_isla_loro(store: Node) -> void:
 	var hub: Node = _main.screen()
-	var soon := false
-	for b in hub.find_children("*", "Button", true, false):
-		soon = soon or (b as Button).text.begins_with("Laot")
-	check(soon, "Isla Loro's hub shows Laot (coming soon)")
+	check(hub.sign_of("laot") == "soon" and hub.talk_spot("laot") != null,
+		"Isla Loro's hub shows Laot (coming soon)")
 	hub.station_chosen.emit("takbo")
 	await _frames(2)
 	var takbo: Node = _main.screen()
@@ -375,7 +422,11 @@ func check_eq(actual: Variant, expected: Variant, what: String) -> void:
 func _check_buoy_sides(sea: Node) -> void:
 	var sides := {"west": [Vector3(-43, 0, 20), Vector2(-1, 0)], "east": [Vector3(37, 0, 20), Vector2(1, 0)],
 		"south": [Vector3(0, 0, 43), Vector2(0, 1)]}
+	var swing: float = sea._camera.swing_behind
+	sea._camera.swing_behind = 0.0  # the camera faces north here, so the joystick pushes straight at each side
 	for side: String in sides:
+		sea._camera.yaw = 0.0
+		sea._velocity = Vector3.ZERO
 		sea._vessel.position = sides[side][0]
 		sea._joystick = sides[side][1]
 		await _physics_ticks(90)  # 1.5 s of sailing: far enough to reach the buoys
@@ -385,6 +436,7 @@ func _check_buoy_sides(sea: Node) -> void:
 		check(sea._at_buoys, "buoy hint on the %s side" % side)
 		await _frames(1)
 		check_eq(sea._hint, Texts.SAIL_SEA_END, "the %s buoys say the sea ends here" % side)
+	sea._camera.swing_behind = swing
 
 
 ## Edge tags over a grid of positions inside both buoy rings, plus Locrene's check-5

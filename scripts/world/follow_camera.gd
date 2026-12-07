@@ -14,17 +14,26 @@ extends Camera3D
 @export_range(-80, 0) var max_pitch_degrees := -8.0
 @export var turn_per_pixel := 0.006   ## radians turned per pixel dragged
 @export var swing_behind := 1.2       ## how fast it swings back behind a moving target (0 = never)
-@export var smoothing := 8.0          ## how fast it catches up with the target
+@export var smoothing := 12.0         ## how fast it catches up with the target
 @export var wait_after_drag := 1.5    ## seconds after a drag before it swings back on its own
+@export var keep_out_of_ground := false  ## pull in when a hill (collision) is between camera and child
 
 var target: Node3D
 var yaw := 0.0  ## 0 = behind a target that faces -z (the camera looks north)
 ## While set (a Vector3), the camera looks at this point instead of the target.
 var focus_point: Variant = null
 
+## Things that may stand between the camera and the target: {node, radius, top}. When one
+## does, the camera comes in closer, in front of it, so the child is never hidden.
+var _occluders: Array[Dictionary] = []
+
 var _drag_index := -1
 var _since_drag := 100.0
 var _last_target := Vector3.INF
+
+
+func _ready() -> void:
+	process_priority = 100  # after the child or the boat has moved this frame, so it never trails a frame behind
 
 
 func _process(delta: float) -> void:
@@ -81,10 +90,60 @@ func place(weight: float) -> void:
 		return
 	var look: Vector3 = focus_point if focus_point != null else target.global_position + Vector3(0, look_height, 0)
 	var pitch := deg_to_rad(pitch_degrees)
-	var offset := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Vector3(0, 0, distance)
-	global_position = global_position.lerp(look + offset, clampf(weight, 0.0, 1.0))
+	var back := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Vector3(0, 0, 1)
+	var reach := distance if focus_point != null else _clear_distance(look, back)
+	if keep_out_of_ground and is_inside_tree():
+		reach = _clear_of_ground(look, back, reach)
+	global_position = global_position.lerp(look + back * reach, clampf(weight, 0.0, 1.0))
 	if global_position.distance_to(look) > 0.01:
 		look_at(look)
+
+
+## Adds something the camera must not look through (a person, a tree, the hut). `radius`
+## is how wide it is; its height comes from its meshes.
+func add_occluder(node: Node3D, radius: float) -> void:
+	if node == null or node == target:
+		return
+	var top := node.global_position.y + 2.0
+	for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		var box := mesh.global_transform * mesh.get_aabb()
+		top = maxf(top, box.end.y) if mesh.is_visible_in_tree() else top
+	_occluders.append({"node": node, "radius": radius, "top": top})
+
+
+## Shortens `reach` so no ground (a hill) is between the point looked at and the camera.
+func _clear_of_ground(look: Vector3, back: Vector3, reach: float) -> float:
+	var query := PhysicsRayQueryParameters3D.create(look, look + back * (reach + 0.6))
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return reach
+	return maxf(look.distance_to(hit.position) - 0.6, 1.6)
+
+
+## How far back the camera can be along `back` from `look` without anything in between.
+func _clear_distance(look: Vector3, back: Vector3) -> float:
+	var reach := distance
+	var flat := Vector2(back.x, back.z)
+	var flat_length := flat.length()
+	if flat_length < 0.01:
+		return reach
+	for item in _occluders:
+		var node: Node3D = item.node
+		if not is_instance_valid(node) or not node.is_visible_in_tree():
+			continue
+		var centre := Vector2(node.global_position.x - look.x, node.global_position.z - look.z)
+		var along := centre.dot(flat / flat_length)  # metres out along the ground towards the camera
+		var radius: float = item.radius
+		if along <= 0.0 or along - radius > reach * flat_length:
+			continue  # behind the child, or further away than the camera
+		var side := absf(centre.cross(flat / flat_length))
+		if side > radius + 0.35:
+			continue  # off to one side
+		var t := along / flat_length  # distance along the camera line at that point
+		if look.y + back.y * t > float(item.top):
+			continue  # the camera looks over it
+		reach = minf(reach, maxf((along - radius - 0.4) / flat_length, 1.6))
+	return reach
 
 
 ## Joystick direction (y down the screen) to a flat world direction: up = away from the

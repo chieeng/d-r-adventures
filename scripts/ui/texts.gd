@@ -118,6 +118,35 @@ const HOME_NAME := "Isla Tahanan"  # [Home Island]
 const HUB_TO_SEA := "Bumalik sa dagat"  # [Back to the sea]
 const HUB_PASSED := "Tapos na"  # [Done]
 const HUB_LOCKED := "Sarado pa"  # [Not open yet]
+## Walkable island hub (REQ-105): the villagers offer the stations (teacher check).
+const HUB_OFFERS := {
+	"pampang": ["Mang Tibo", "Magandang araw! Ako si Mang Tibo. Tara, mangisda tayo sa pampang!", "Mangisda"],
+		# [Good day! I am Mang Tibo. Come, let's fish at the shore!] [Fish]
+	"palengke": ["Aling Nena", "Ako si Aling Nena ng palengke. Tulungan mo akong suriin ang mga isda!", "Tumulong"],
+		# [I am Aling Nena of the market. Help me check the fish!] [Help]
+	"paligsahan": ["Kapitan", "Ako ang kapitan ng isla. Handa ka na ba sa paligsahan?", "Sumali"],
+		# [I am the island's captain. Are you ready for the contest?] [Join]
+	"takbo": ["Mensahero", "May sulat akong ihahatid. Samahan mo akong tumakbo!", "Tumakbo"],
+		# [I have a letter to deliver. Run with me!] [Run]
+	"laot": ["Mangingisda", "Malapit na ang Laot! Babalikan kita.", "Sige po"],
+		# [The open sea is coming soon! I will come back for you.] [Okay]
+}
+## What a closed station's villager asks for first (%s = the earlier station's task).
+const HUB_CLOSED := "Sarado pa ito. Tapusin mo muna ang %s."  # [This is not open yet. Finish %s first.]
+const HUB_TASKS := {
+	"pampang": "pangingisda kay Mang Tibo",  # [fishing with Mang Tibo]
+	"palengke": "pagtulong kay Aling Nena",  # [helping Aling Nena]
+	"takbo": "pagtakbo kasama ang mensahero",  # [running with the messenger]
+	"paligsahan": "paligsahan",  # [the contest]
+}
+const HUB_OK := "Sige po"  # [Okay]
+const HUB_AGAIN := "Tapos ka na rito! Gusto mo bang maglaro ulit?"  # [You are done here! Play again?]
+const HUB_AGAIN_YES := "Maglaro ulit"  # [Play again]
+const HUB_FIND_NEXT := "Lumapit sa taong may ! sa ulo para magsimula."
+	# [Go to the person with ! over their head to start.]
+const HUB_RAFT := "Daungan"  # [Dock]
+const HUB_RAFT_LINE := "Bumalik sa dagat?"  # [Back to the sea?]
+const HUB_RAFT_YES := "Maglayag!"  # [Sail!]
 const COINS := "Barya: %d"  # [Coins: %d]
 const BITUIN := "Bituin: %d"  # [Bituin: %d]
 const TODAY := "Ngayon: %d/12"  # [Today: %d/12]
@@ -130,6 +159,13 @@ const PRACTICE_KEEP := "SARIWA"  # [Fresh: keep it]
 const PRACTICE_THROW := "IBALIK"  # [Throw it back]
 const PRACTICE_NOT_FRESH := "Hindi pa sariwa!"  # [Not fresh yet!]
 const PRACTICE_CAUGHT := "Huli!"  # [Caught!]
+## Station titles the learner sees (short; IslandScreen.STATION_NAMES keeps the teacher's names).
+const STATION_TITLES := {
+	"pampang": "Mangisda tayo!",  # [Let's fish!]
+	"palengke": "Palengke ni Aling Nena",  # [Aling Nena's market]
+	"paligsahan": "Paligsahan",  # [Contest]
+	"takbo": "Takbo, mensahero!",  # [Run, messenger!]
+}
 const PRACTICE_PROGRESS := "Tama sa huling 10: %d/8"  # [Right in the last 10: %d/8]
 const PRACTICE_LOOK := "Tingnan ang dulo: '%s'"  # [Look at the ending: '%s']
 ## Move names: the R-named move gives the r form, the D-named move the d form.

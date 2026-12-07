@@ -77,6 +77,7 @@ func keep() -> Dictionary:
 		return {}
 	var result: Dictionary = Store.answer(_trainer, _shown.shown_form, Time.get_ticks_msec() - _started_ms)
 	_update_progress()
+	_react(result)
 	if result.correct:
 		_kept(result)
 	else:
@@ -218,6 +219,11 @@ func _not_fresh(result: Dictionary) -> void:
 	_say(lines, UiKit.TITLE_COLOR)
 	_keep.hide()
 	_wiggle(_throw)
+
+
+## At the stall the sentence is the thing being checked: it shakes on a miss.
+func _miss_board() -> Control:
+	return _sentence if _sentence.visible else _sign
 
 
 ## The line hangs from the rod while the fish is on the stall or in the tray; otherwise
