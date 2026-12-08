@@ -1280,3 +1280,19 @@ func test_sea_hints_fit_two_lines() -> void:
 				longest = text
 	check(longest == Texts.SAIL_BUOYS or longest.length() > 0, "found the longest sail hint")
 	check(SeaLayout.hint_width(font, Texts.SAIL_HINT, 1280) > 1000, "a short hint keeps the whole top line")
+
+
+## The jump never takes the child off a cliff or up a wall, but can land on a ledge no
+## higher than its feet; walking keeps the freeze fix's slope rule.
+func test_player_cliff_rule_with_jump() -> void:
+	var player: Node3D = load("res://scripts/world/player.gd").new()
+	var step: float = player.MAX_STEP
+	check(player._can_stand(1.0 + step, 1.0, 1.0, 0.0), "walking over a small edge")
+	check(not player._can_stand(1.6, 1.0, 1.0, 0.1), "walking up a cliff stops")
+	check(not player._can_stand(0.4 + 0.7, 1.8, 1.8, 0.1), "walking off a cliff stops")
+	check(not player._can_stand(NAN, 1.0, 1.0, 0.1), "never into the sea")
+	player._airborne = true
+	check(player._can_stand(1.6, 1.0, 1.7, 0.1), "a jump lands on a ledge below its feet")
+	check(not player._can_stand(2.2, 1.0, 1.7, 0.1), "a jump cannot climb a wall above its feet")
+	check(not player._can_stand(0.4 + 0.7, 1.8, 2.4, 0.1), "a jump never goes off a cliff")
+	player.free()

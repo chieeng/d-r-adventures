@@ -40,6 +40,7 @@ func _run() -> void:
 	check_eq(home.new_signs().size(), 3, "a new player sees '!' over the hut, Mang Ambo and the dock")
 	check_eq(home.medals_shown(), 0, "no medals on the stand yet")
 	check(not home.lamp_lit(0) and not home.lamp_lit(1), "the signpost's lanterns are dark")
+	await _check_walk_and_jump(home)
 	home._seen_place("hut")
 	check(not home.new_signs().has("hut"), "the hut's '!' goes once the child has been there")
 	check(store.current.seen_hints.has("talk_hut"), "and it is remembered")
@@ -61,6 +62,7 @@ func _run() -> void:
 	await _frames(2)
 	var sea: Node = _main.screen()
 	check(_is(sea, "sail_screen"), "Maglayag opens the sea")
+	check(not sea._hud.jump_button.visible, "no jump button at sea")
 	await _sail_north(sea)
 	check(sea._vessel.position.z >= BUOY_LINE_Z, "raft stops at the buoys")
 	check(sea._vessel.get_node_or_null("Bangka") == null, "the raft before the upgrade")
@@ -81,6 +83,7 @@ func _run() -> void:
 	sea._hud.talk_panel._answer(true)
 	await _frames(2)
 	check(_is(_main.screen(), "island_screen"), "Dumaong opens the island hub")
+	check(_main.screen()._hud._jump_enabled, "the island hub has the jump button")
 	await _check_hub_villagers(_main.screen())
 
 	for station_id in ["pampang", "palengke", "paligsahan"]:
@@ -246,6 +249,52 @@ func _run() -> void:
 	for failure in _failures:
 		printerr("FAIL " + failure)
 	quit(0 if _failures.is_empty() else 1)
+
+
+## The child speeds up smoothly, runs at a full push, jumps with the TALON button and
+## lands back on the ground; the button hides while a talk is open.
+func _check_walk_and_jump(home: Node) -> void:
+	var player: Node3D = home._player
+	var jump: Control = home._hud.jump_button
+	home._hud.talk_panel.close()
+	await _frames(1)
+	check(jump.visible, "the TALON button shows on the home island")
+	check(jump.get_global_rect().size.x >= 150.0, "the TALON button is big enough for a child's thumb")
+	check(not jump.get_global_rect().intersects(home._hud.joystick.get_global_rect()),
+		"the TALON button keeps off the joystick")
+	var start := player.global_position
+	var ground := start.y
+	jump.press()
+	var top := ground
+	var was_airborne := false
+	for i in 600:
+		await process_frame
+		top = maxf(top, player.global_position.y)
+		was_airborne = was_airborne or player.is_airborne()
+		if was_airborne and not player.is_airborne():
+			break
+	check(was_airborne, "the TALON button makes the child jump")
+	check(top > ground + 0.5, "the jump goes up (%.2f m)" % (top - ground))
+	check(not player.is_airborne() and absf(player.global_position.y - ground) < 0.05,
+		"the child lands back on the ground (%.2f)" % player.global_position.y)
+	player.joystick_direction = Vector2(0, -0.5)
+	await _frames(2)
+	var early: float = player.current_speed()
+	await _frames(60)
+	check(early < player.current_speed(), "the child speeds up instead of starting at full speed")
+	player.joystick_direction = Vector2(0, -1)
+	await _frames(60)
+	check(player.current_speed() > player.speed + 0.3,
+		"a full push runs (%.2f m/s)" % player.current_speed())
+	player.joystick_direction = Vector2.ZERO
+	await _frames(60)
+	check_eq(player.current_speed(), 0.0, "the child stops when the joystick is let go")
+	home._hud.talk_panel.show()
+	await _frames(1)
+	check(not jump.visible, "the TALON button hides while a talk is open")
+	home._hud.talk_panel.close()
+	player.global_position = start
+	await _frames(1)
 
 
 ## Isla Bukal's villagers: Mang Tibo's "!" (next), the others locked; the kapitan says

@@ -68,6 +68,8 @@ func _ready() -> void:
 	_player.camera = _camera
 	_hud.joystick.changed.connect(func(direction: Vector2) -> void:
 		_player.joystick_direction = direction)
+	_hud.jump_pressed.connect(_player.jump)
+	_hud.enable_jump()
 	_hud.talk_panel.answered.connect(_on_answered)
 	if _is_new_player():
 		_hud.show_hint(HINT_WALK)

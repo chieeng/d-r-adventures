@@ -68,6 +68,7 @@ const EXPORT_DONE := "Nai-save ang tala (%d na sagot)."  # [Records saved (%d an
 const EXPORT_FAIL := "Hindi nai-save ang tala. Subukan ulit."  # [Records not saved. Try again.]
 const EXPORT_WHERE := "Nasa: %s"  # [In: %s]
 const HINT_WALK_FIRST := "Gamitin ang joystick para maglakad."  # [Use the joystick to walk.]
+const JUMP_BUTTON := "TALON"  # [Jump] the round button at the bottom right of the islands
 
 const AMBO_OFFER := "May %d barya ka na at ang medalya ng Isla Bukal! Gagawin ko na ba ang bangka mo?"
 	# [You have %d coins and the Isla Bukal medal! Shall I build your boat now?]

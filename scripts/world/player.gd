@@ -1,10 +1,17 @@
 extends Node3D
 ## The learner's child character (REQ-102, GDD 6.2). Walks with the virtual joystick
 ## (arrow keys also work when testing on a computer), faces the way it moves and plays
-## its walk animation (idle when it stands). It stays on dry ground, does not climb or step
-## off cliffs, and walks around anything with "block_radius".
+## its walk animation (idle when it stands). A full push of the joystick runs (Shift with
+## the arrow keys). It speeds up and slows down smoothly instead of starting and stopping
+## at once. It jumps with the TALON button (Space on a computer). It stays on dry ground,
+## does not climb or step off cliffs, and walks around anything with "block_radius".
+## A jump can land on a ledge up to the jump's height, but never off a cliff.
 
-@export var speed := 4.0
+signal jumped
+signal landed
+
+@export var speed := 3.6  ## walking, at a full walk push
+@export var run_speed := 6.0  ## running, at a full push of the joystick
 @export var body_radius := 0.35
 @export var min_ground_height := 0.7  ## lower ground is sea or wet sand: not walkable
 
@@ -13,43 +20,155 @@ extends Node3D
 const MAX_SLOPE := 1.5
 const MAX_STEP := 0.15
 
+## A joystick pushed further than this (0..1) runs.
+const RUN_PUSH := 0.85
+## How quickly the child reaches its speed, and how quickly it stops (higher = sooner).
+const ACCELERATION := 9.0
+const BRAKING := 14.0
+const TURN_RATE := 12.0
+## A jump about 0.8 m high that lasts about 0.7 s: easy to see and to time for a child.
+const JUMP_SPEED := 4.6
+const GRAVITY := 13.0
+const JUMP_ANIMATION_LENGTH := 0.625  ## "jump" is 15 frames at 24 fps (make_characters.py)
+
 var joystick_direction := Vector2.ZERO  ## set by the joystick; y points down the screen
 var camera: Camera3D
 var obstacles: Array[Node3D] = []  ## nodes with metadata "block_radius"
 
+var _velocity := Vector3.ZERO  ## flat (x, z) speed now, metres per second
+var _airborne := false
+var _vertical_speed := 0.0
+var _jump_queued := false
+
 @onready var _body: Node3D = $Body
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key and key.pressed and not key.echo and key.physical_keycode == KEY_SPACE:
+		jump()
+		get_viewport().set_input_as_handled()
+
+
+## Starts a jump (the TALON button, Space). Ignored while already in the air or when the
+## child cannot move (a station is opening).
+func jump() -> void:
+	if is_processing() and not _airborne:
+		_jump_queued = true
+
+
+## True while the child is in the air (for the tests and the HUD).
+func is_airborne() -> bool:
+	return _airborne
+
+
+## Flat speed now, in metres per second (for the tests).
+func current_speed() -> float:
+	return _velocity.length()
 
 
 func _process(delta: float) -> void:  # every drawn frame, so the camera follows smoothly
 	var direction := joystick_direction
+	var running := direction.length() >= RUN_PUSH
 	var keys := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	if keys != Vector2.ZERO:
-		direction = keys
+		running = Input.is_key_pressed(KEY_SHIFT)
+		direction = keys.normalized() * (1.0 if running else 0.8)
 	direction = direction.limit_length(1.0)
 
-	if direction == Vector2.ZERO:
+	if _jump_queued:
+		_jump_queued = false
+		_start_jump()
+
+	# Ease towards the wanted speed: a quick start, a short slide when the stick is let go.
+	var wanted := Vector3.ZERO
+	if direction != Vector2.ZERO:
+		var top := run_speed if running else speed * minf(direction.length() / RUN_PUSH, 1.0)
+		wanted = _screen_to_world(direction.normalized()) * top
+	var rate := ACCELERATION if wanted.length() >= _velocity.length() else BRAKING
+	_velocity = _velocity.lerp(wanted, 1.0 - exp(-rate * delta))
+	if wanted == Vector3.ZERO and _velocity.length() < 0.05:
+		_velocity = Vector3.ZERO
+
+	if _velocity == Vector3.ZERO and not _airborne:
 		_animate("idle", 1.0)
 		return
 
-	var step := _screen_to_world(direction) * speed * delta
 	var start := global_position
 	# Measure rises from the ground under the child, not from its own height: if it was put
 	# down a little above or below the ground (after a station, a scene change), every step
 	# looked like a cliff and the child could never move again.
 	var here := _ground_height(start)
 	var base_y := start.y if is_nan(here) else here
-	# Try the full step, then slide along x or z alone (along a wall or the shore).
-	for candidate in [start + step, start + Vector3(step.x, 0, 0), start + Vector3(0, 0, step.z)]:
-		var target := _push_out_of_obstacles(candidate)
-		var ground := _ground_height(target)
-		var rise := absf(ground - base_y) if not is_nan(ground) else 0.0
-		if not is_nan(ground) and rise <= MAX_STEP + Vector2(target.x - start.x, target.z - start.z).length() * MAX_SLOPE:
-			global_position = Vector3(target.x, ground, target.z)
-			break
+	var feet_y := start.y
+	if _airborne:
+		_vertical_speed -= GRAVITY * delta
+		feet_y = start.y + _vertical_speed * delta
 
-	var facing := atan2(step.x, step.z)  # the model faces +Z
-	rotation.y = lerp_angle(rotation.y, facing, 1.0 - exp(-14.0 * delta))
-	_animate("walk", lerpf(0.6, 1.3, direction.length()))  # a light push walks slowly
+	var moved := false
+	var step := _velocity * delta
+	if step != Vector3.ZERO:
+		# Try the full step, then slide along x or z alone (along a wall or the shore).
+		for candidate in [start + step, start + Vector3(step.x, 0, 0), start + Vector3(0, 0, step.z)]:
+			var target := _push_out_of_obstacles(candidate)
+			var ground := _ground_height(target)
+			if _can_stand(ground, base_y, feet_y, Vector2(target.x - start.x, target.z - start.z).length()):
+				global_position = Vector3(target.x, ground, target.z)
+				moved = true
+				break
+	if moved:
+		_velocity = Vector3(global_position.x - start.x, 0, global_position.z - start.z) / delta
+	else:
+		_velocity = Vector3.ZERO  # a wall or a cliff: stop, do not keep pushing
+
+	if _airborne:
+		var ground_now := _ground_height(global_position)
+		if is_nan(ground_now):
+			ground_now = base_y
+		if feet_y <= ground_now and _vertical_speed <= 0.0:
+			_land(ground_now)
+		else:
+			global_position.y = maxf(feet_y, ground_now)
+
+	if _velocity != Vector3.ZERO:
+		var facing := atan2(_velocity.x, _velocity.z)  # the model faces +Z
+		rotation.y = lerp_angle(rotation.y, facing, 1.0 - exp(-TURN_RATE * delta))
+	if not _airborne:
+		var flat := _velocity.length()
+		if flat > speed + 0.3:
+			_animate("run", lerpf(0.8, 1.15, inverse_lerp(speed, run_speed, flat)))
+		elif flat > 0.0:
+			_animate("walk", lerpf(0.6, 1.3, clampf(flat / speed, 0.0, 1.0)))  # a light push walks slowly
+		else:
+			_animate("idle", 1.0)
+
+
+## Whether the child may stand on `ground` (NAN = sea) after moving `flat` metres from a
+## spot whose ground is at `base_y`. In the air it may also land on a ledge no higher than
+## its feet; it never goes over a cliff edge, in the air or not.
+func _can_stand(ground: float, base_y: float, feet_y: float, flat: float) -> bool:
+	if is_nan(ground):
+		return false
+	if absf(ground - base_y) <= MAX_STEP + flat * MAX_SLOPE:
+		return true
+	return _airborne and ground > base_y and ground <= feet_y + MAX_STEP
+
+
+func _start_jump() -> void:
+	_airborne = true
+	_vertical_speed = JUMP_SPEED
+	var air_time := 2.0 * JUMP_SPEED / GRAVITY
+	var body := _body as AnimatedModel
+	if body:
+		body.play_once("jump", "idle", JUMP_ANIMATION_LENGTH / air_time)
+	jumped.emit()
+
+
+func _land(ground: float) -> void:
+	_airborne = false
+	_vertical_speed = 0.0
+	global_position.y = ground
+	landed.emit()
 
 
 func _animate(anim: String, anim_speed: float) -> void:

@@ -116,6 +116,8 @@ func _ready() -> void:
 	_player.camera = _camera
 	_hud.joystick.changed.connect(func(direction: Vector2) -> void:
 		_player.joystick_direction = direction)
+	_hud.jump_pressed.connect(_player.jump)
+	_hud.enable_jump()
 	_hud.talk_panel.answered.connect(_on_answered)
 	_start_position()
 	_camera.distance = CLOSE_DISTANCE
