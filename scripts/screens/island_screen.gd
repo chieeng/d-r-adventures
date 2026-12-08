@@ -32,8 +32,12 @@ const FACING := {"Shore": PI / 2, "Stall": PI / 2, "Plaza": 0.0, "Beach": PI / 2
 ## How far in front of the villager the child stands to talk (past the stall counter).
 const TALK_REACH := {"Stall": 2.5}
 ## The station props are taken from the station scenes, so they look the same there.
-const PALENGKE := preload("res://scenes/world/palengke.tscn")
-const PALIGSAHAN := preload("res://scenes/world/paligsahan.tscn")
+## Loaded when the hub is built, not preloaded: paligsahan.tscn and palengke.tscn inherit
+## pampang.tscn, whose FishingScreen script uses IslandScreen.STATION_NAMES, so a preload
+## here made a loop (island_screen.gd -> paligsahan.tscn -> fishing_screen.gd ->
+## island_screen.gd) and Godot stopped it with "Busy" / "Failed loading resource".
+const PALENGKE_PATH := "res://scenes/world/palengke.tscn"
+const PALIGSAHAN_PATH := "res://scenes/world/paligsahan.tscn"
 ## The scene's ground is Isla Bukal's (hill, spring and stream); other islands with a
 ## ground of their own (IslandLooks.OWN, e.g. Isla Loro's jungle ridge) swap theirs in,
 ## and islands without one yet use the home island's.
@@ -302,17 +306,18 @@ func _add_talk(at: Variant, talk_id: String, speaker: String, line: String, yes:
 ## station scenes (their scripts never run: the scenes are not added to the tree).
 func _add_station_props() -> void:
 	if _villagers.has("palengke"):
-		var stall := _take(PALENGKE, "Stall")
+		var stall := _take(load(PALENGKE_PATH), "Stall")
 		add_child(stall)
 		stall.global_position = _marker("Stall").global_position + Vector3(1.1, 0, 0)
 		stall.rotation.y = PI / 2  # its counter faces the dock, Aling Nena behind it
 		stall.set_meta("block_radius", 1.3)
 	if _villagers.has("paligsahan"):
-		var table := _take(PALIGSAHAN, "MedalTable")
+		var paligsahan: PackedScene = load(PALIGSAHAN_PATH)
+		var table := _take(paligsahan, "MedalTable")
 		add_child(table)
 		table.global_position = _marker("Plaza").global_position + Vector3(1.8, 0, 0.8)
 		table.set_meta("block_radius", 0.9)
-		var flags := _take(PALIGSAHAN, "Banderitas")
+		var flags := _take(paligsahan, "Banderitas")
 		add_child(flags)
 		# In the station scene the flags hang across z = 12.2; here, behind the table.
 		flags.scale = Vector3(0.65, 1, 1)  # a shorter string: the hill is to the west
@@ -456,7 +461,10 @@ func _start_position() -> void:
 		return
 	var front := Vector3(sin(person.rotation.y), 0, cos(person.rotation.y))
 	var at := person.global_position + front * (float(person.get_meta("reach")) + TALK_RADIUS + 0.6)
-	_player.global_position = Vector3(at.x, person.global_position.y, at.z)
+	# Stand on the ground at that spot, not at the villager's height: the player stops on any
+	# rise steeper than its MAX_STEP, so starting above or below the ground kept it stuck.
+	var y := ground_height(at.x, at.z)
+	_player.global_position = Vector3(at.x, person.global_position.y if is_nan(y) else y, at.z)
 	_player.rotation.y = atan2(-front.x, -front.z)  # facing the villager
 
 

@@ -33,11 +33,16 @@ func _process(delta: float) -> void:  # every drawn frame, so the camera follows
 
 	var step := _screen_to_world(direction) * speed * delta
 	var start := global_position
+	# Measure rises from the ground under the child, not from its own height: if it was put
+	# down a little above or below the ground (after a station, a scene change), every step
+	# looked like a cliff and the child could never move again.
+	var here := _ground_height(start)
+	var base_y := start.y if is_nan(here) else here
 	# Try the full step, then slide along x or z alone (along a wall or the shore).
 	for candidate in [start + step, start + Vector3(step.x, 0, 0), start + Vector3(0, 0, step.z)]:
 		var target := _push_out_of_obstacles(candidate)
 		var ground := _ground_height(target)
-		var rise := absf(ground - start.y) if not is_nan(ground) else 0.0
+		var rise := absf(ground - base_y) if not is_nan(ground) else 0.0
 		if not is_nan(ground) and rise <= MAX_STEP + Vector2(target.x - start.x, target.z - start.z).length() * MAX_SLOPE:
 			global_position = Vector3(target.x, ground, target.z)
 			break
