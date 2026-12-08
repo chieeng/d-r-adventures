@@ -9,17 +9,22 @@ extends RunningScreen
 ##     Isla Bukal's) has a lamp per context with the last 15 counted first attempts;
 ##     a lamp lights at 12 of 15 right.
 ##   - Banderitas on every gate.
-##   - When all three lamps are lit the Trainer gives the island's medal; the loro
-##     brings it down to the child. A learner who already has it wears it and can keep
-##     running.
+##   - When all three lamps are lit the Trainer gives the island's medal. Past the gate
+##     the child turns round to face the camera and the loro brings the medal down onto
+##     the child's chest, so the learner sees its face. A learner who already has it
+##     wears it and can keep running.
 ## Feedback after a miss is the same as Takbo (hint, then the rule; the child steps back).
 
 const MEDAL_TIME := 1.1
-const MEDAL_ON_CHILD := Vector3(0, 1.05, -0.32)  ## on the child's chest (the child faces -z)
+const TURN_TIME := 0.5  ## the child turns round to the camera before the medal comes
+## On the child's chest, in its local space (the model faces +z, like Isla Bukal's).
+const MEDAL_ON_CHILD := Vector3(0, 1.05, 0.2)
 
 var _board: ContestBoard
 var _medal: Node3D
 var _lit_before: Dictionary = {}  ## context -> true for lamps lit before this answer
+var _medal_due := false  ## the medal is won: it comes once the child is past the gate
+var _facing := 0.0  ## 0 = the child faces along the road, 1 = turned round to the camera
 
 
 func _ready() -> void:
@@ -43,6 +48,11 @@ func lamps() -> Dictionary:
 
 func medal_on_child() -> bool:
 	return _medal != null and _medal.visible and _medal.get_parent() == _child
+
+
+## True when the child has turned round to the camera (after the win).
+func child_faces_camera() -> bool:
+	return _facing >= 1.0
 
 
 func choose(word: String) -> Dictionary:
@@ -75,8 +85,23 @@ func _pass_lines(result: Dictionary) -> Array[String]:
 		var island: String = Store.area(area_id).get("name", area_id)
 		lines.append_array(ContestLook.medal_lines(island, Boat.has_boat(_trainer.profile)))
 		lines.append(_mastered_message())
-		_award_medal()
+		_medal_due = true  # given in _after_pass, once the child is past the gate
 	return lines
+
+
+## Past the gate after the win: the child turns round to the camera and gets the medal.
+func _after_pass() -> void:
+	super._after_pass()
+	if _medal_due:
+		_medal_due = false
+		_award_medal()
+
+
+## The child on the road, turned round to the camera by `_facing` after the win.
+func _place_child() -> void:
+	super._place_child()
+	if _facing > 0.0:
+		_child.rotate_object_local(Vector3.UP, PI * smoothstep(0.0, 1.0, _facing))
 
 
 func _make_gate(word: String) -> Node3D:
@@ -109,28 +134,34 @@ func _sentence_top() -> float:
 
 # --- the medal ---
 
-## The loro brings the medal down from above the child and it hangs on the child.
+## The child turns round to face the camera, then the loro brings the medal down onto
+## the child's chest, its face to the camera.
 func _award_medal() -> void:
 	if instant or not is_inside_tree():
+		_facing = 1.0
+		_place_child()
 		_put_medal_on_child()
 		return
-	_medal.show()
-	_medal.global_position = _parrot.global_position
 	var tween := create_tween()
-	var from := _medal.global_position
+	tween.tween_property(self, "_facing", 1.0, TURN_TIME).set_trans(Tween.TRANS_SINE)
+	tween.tween_callback(func() -> void:
+		_medal.show()
+		_medal.global_position = _parrot.global_position)
 	tween.tween_method(func(t: float) -> void:
 		var to := _child.global_transform * MEDAL_ON_CHILD
-		_medal.global_position = from.lerp(to, t)
-		_medal.rotation_degrees.y = 360.0 * t, 0.0, 1.0, MEDAL_TIME).set_trans(Tween.TRANS_SINE)
+		_medal.global_position = _parrot.global_position.lerp(to, t)
+		_medal.global_basis = _child.global_basis * Basis(Vector3.UP, TAU * t), 0.0, 1.0, MEDAL_TIME) \
+		.set_trans(Tween.TRANS_SINE)
 	tween.tween_callback(_put_medal_on_child)
 
 
+## Hangs the medal on the child's chest, its face the way the child faces.
 func _put_medal_on_child() -> void:
 	if _medal.get_parent() != _child:
 		_medal.reparent(_child, false)
 	_medal.show()
 	_medal.position = MEDAL_ON_CHILD
-	_medal.rotation_degrees = Vector3(0, 180, 0)  # faces the camera behind the child
+	_medal.rotation = Vector3.ZERO
 	_medal.scale = Vector3.ONE
 
 

@@ -21,6 +21,7 @@ extends FishingScreen
 ## Feedback after a miss is the same as Pampang (hint, rule, example, moving button).
 
 const MEDAL_TIME := 1.1
+const TURN_TIME := 0.4  ## the child turns from the water to the camera for the medal
 const MEDAL_ON_CHILD := Vector3(0, 1.05, 0.2)  ## on the child's chest, in its local space
 const SENTENCE_TOP := 300.0  ## the landed sentence sits below the lamp board
 
@@ -158,18 +159,33 @@ static func make_medal() -> Node3D:
 	return medal
 
 
-## The medal flies from the table to the child and spins once; the kapitan waves and the
-## child cheers.
+## The child turns from the water to face the camera; the medal flies from the table to
+## the child's chest and spins once, ending with its face to the camera; the kapitan
+## waves and the child cheers.
 func _award_medal() -> void:
 	_gesture(_kapitan, "wave", 2.0)
 	var from := _medal.global_position
-	var to := _child.global_transform * MEDAL_ON_CHILD
+	var turn_from := _child.rotation.y
+	var turn_to := _camera_yaw()
 	var tween := create_tween()
 	tween.tween_method(func(t: float) -> void:
+		_child.rotation.y = lerp_angle(turn_from, turn_to, clampf(t * MEDAL_TIME / TURN_TIME, 0.0, 1.0))
+		var to := _child.global_transform * MEDAL_ON_CHILD
 		_medal.global_position = from.lerp(to, t) + Vector3(0, sin(PI * t) * 3.0, 0)
-		_medal.rotation_degrees.y = 360.0 * t, 0.0, 1.0, MEDAL_TIME) \
+		_medal.global_basis = _child.global_basis * Basis(Vector3.UP, TAU * t), 0.0, 1.0, MEDAL_TIME) \
 		.set_trans(Tween.TRANS_SINE)
 	tween.tween_callback(_put_medal_on_child.bind(true))
+
+
+## The child's turn (rotation.y) that faces the camera (the model faces +z).
+func _camera_yaw() -> float:
+	var to := _camera.global_position - _child.global_position
+	return atan2(to.x, to.z)
+
+
+## True when the child faces the camera (after the win), within a few degrees.
+func child_faces_camera() -> bool:
+	return absf(angle_difference(_child.rotation.y, _camera_yaw())) < 0.1
 
 
 ## Hangs the medal on the child (it then moves with the child).
@@ -180,6 +196,7 @@ func _put_medal_on_child(hop: bool) -> void:
 	_medal.rotation = Vector3.ZERO
 	_medal.scale = Vector3.ONE
 	if hop:
+		_child.rotation.y = _camera_yaw()
 		_gesture(_child, "cheer", 2.5)
 
 
