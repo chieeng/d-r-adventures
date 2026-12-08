@@ -45,6 +45,12 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## The pause panel opened: forget the finger, so the first tap after Ituloy jumps.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		_touch_index = -1
+
+
 ## Presses the button (a tap, or the tests).
 func press() -> void:
 	_down = 1.0

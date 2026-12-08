@@ -30,6 +30,16 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## The pause panel opened (the finger's lift never reaches a paused joystick): let go,
+## so the child does not walk on by itself after Ituloy.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED and _touch_index != -1:
+		_touch_index = -1
+		_knob = Vector2.ZERO
+		changed.emit(Vector2.ZERO)
+		queue_redraw()
+
+
 func _to_local(viewport_position: Vector2) -> Vector2:
 	return get_global_transform_with_canvas().affine_inverse() * viewport_position
 

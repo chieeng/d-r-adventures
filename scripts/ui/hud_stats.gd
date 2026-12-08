@@ -20,6 +20,8 @@ const OUTLINE := Color(0.1, 0.2, 0.3)
 const COUNT_DELAY := 0.45    ## the flying reward takes this long to reach the box
 const COUNT_TIME := 0.4
 const KINDS := ["coin", "star", "today"]
+## Room at the right for the round pause button (PauseMenu) at the top right corner.
+const PAUSE_ROOM := 104.0
 
 var area_id := ""  ## island whose lamps are shown; "" = Store.target_area()
 
@@ -32,8 +34,8 @@ var _first := true
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	offset_left = -620
-	offset_right = -16
+	offset_left = -620 - PAUSE_ROOM
+	offset_right = -16 - PAUSE_ROOM
 	offset_top = 64
 	offset_bottom = 170
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -20,6 +20,34 @@ const WAVES := preload("res://assets/audio/waves.wav")
 const VOLUME := {"tap": -10.0, "coin": -8.0, "correct": -4.0, "miss": -6.0, "splash": -7.0,
 		"cast": -9.0, "fanfare": -3.0, "talk": -9.0}
 const AMBIENCE_DB := -14.0
+## Sound on/off (the pause panel's Tunog button) is kept per device, not per player.
+const SETTINGS_PATH := "user://settings.cfg"
+
+static var settings_path := SETTINGS_PATH  ## tests point this at their own file
+
+
+## True when the sound is off. Mutes the Master bus, so effects, the waves and any
+## later music all go quiet; the read-aloud voice (Speech) is the device's own and stays.
+static func is_muted() -> bool:
+	return AudioServer.is_bus_mute(0)
+
+
+## Turns the sound off (true) or on (false) and remembers it on this device.
+static func set_muted(muted: bool) -> void:
+	AudioServer.set_bus_mute(0, muted)
+	var config := ConfigFile.new()
+	config.load(settings_path)  # keeps any other setting already saved
+	config.set_value("sound", "muted", muted)
+	config.save(settings_path)
+
+
+## Applies the saved sound setting (called once when the game opens).
+static func load_setting() -> void:
+	var config := ConfigFile.new()
+	var muted := false
+	if config.load(settings_path) == OK:
+		muted = bool(config.get_value("sound", "muted", false))
+	AudioServer.set_bus_mute(0, muted)
 
 
 ## Plays an effect. `from` is any node in the tree.
@@ -31,6 +59,7 @@ static func play(from: Node, sound: String, pitch_jitter := 0.06) -> void:
 	player.volume_db = VOLUME.get(sound, -6.0)
 	player.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
 	player.finished.connect(player.queue_free)
+	player.process_mode = Node.PROCESS_MODE_ALWAYS  # a tap on the pause panel still clicks
 	from.get_tree().root.add_child(player)
 	player.play()
 

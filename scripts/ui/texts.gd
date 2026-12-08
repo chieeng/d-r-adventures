@@ -101,6 +101,14 @@ const JOURNAL_EMPTY := "Wala pang laman. Mangisda muna!"  # [Nothing yet. Go fis
 const BACK := "Balik"  # [Back]
 const LATER := "Mamaya na"  # [Later]
 
+# --- pause panel (the round button at the top right, or the phone's back button) ---
+const PAUSE_TITLE := "Nakahinto ang laro"  # [The game is paused]
+const PAUSE_RESUME := "Ituloy"  # [Continue]
+const PAUSE_TO_MENU := "Bumalik sa Menu"  # [Back to the menu]
+const PAUSE_SOUND_ON := "Tunog: Bukas"  # [Sound: On]
+const PAUSE_SOUND_OFF := "Tunog: Sarado"  # [Sound: Off]
+const PAUSE_SAVED := "Naka-save ang laro mo."  # [Your game is saved.]
+
 const SAIL_HINT := "Gamitin ang joystick para maglayag."  # [Use the joystick to sail.]
 const SAIL_DOCK_ASK := "Narito ka na sa %s. Dadaong ka ba?"  # [You are at %s. Will you dock?]
 const SAIL_DOCK := "Dumaong"  # [Dock]

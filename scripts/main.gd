@@ -15,12 +15,31 @@ const TAKBO_PALIGSAHAN := preload("res://scenes/world/takbo_paligsahan.tscn")
 var _screen: Node  ## the screen being shown
 var _home: Node    ## the home island while it is the screen, else null
 var _isla_ko: Control
+var pause_menu: PauseMenu  ## the pause button and panel, on every screen but the start
 
 
 func _ready() -> void:
 	if OS.has_feature("mobile"):
 		_phone_quality()
+	Sfx.load_setting()
+	# The phone's back button opens the pause panel instead of closing the app; on the
+	# start screen it still closes the app (see _notification).
+	get_tree().quit_on_go_back = false
+	pause_menu = PauseMenu.new()
+	pause_menu.name = "PauseMenu"
+	add_child(pause_menu)
+	pause_menu.to_menu.connect(show_start)
 	show_start()
+
+
+## The phone's back button (Android): opens or closes the pause panel; on the start
+## screen there is nothing to pause, so it closes the app as before.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _screen is StartScreen:
+			get_tree().quit()
+		else:
+			pause_menu.back_pressed()
 
 
 ## Phones (Android 8, 2 GB): the glow pass is the costliest effect, so it goes; the 3D world
@@ -126,8 +145,11 @@ func _switch_to(node: Node) -> void:
 	if _screen:
 		_screen.queue_free()
 	_home = node if node.has_signal("talk_chosen") else null
+	_isla_ko = null
 	_screen = node
 	add_child(node)
+	if pause_menu:
+		pause_menu.set_button_shown(not node is StartScreen)
 
 
 func _on_talk_chosen(talk_id: String) -> void:
