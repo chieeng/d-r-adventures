@@ -3,7 +3,8 @@ extends Node3D
 ## Pampang in 3D (REQ-106, GDD §7.1, §8.3, §8.4), laid out like the old build's Pampang:
 ## the view is from the sea toward Isla Bukal, and the learner's child stands at the end
 ## of the dock facing the camera with a rod. Mang Tibo waves from the shore (he never
-## fishes), a cat sits on the beach and gulls fly over (decoration only). Tap the water to cast (never scored), a fish bites carrying
+## fishes), a cat sits on the beach and gulls fly over (decoration only). Tap the water to cast (never scored): the hook
+## flies to the spot tapped (left, middle in front of the dock, or right), a fish bites there carrying
 ## the word before the d/r word, and its tail shows that word's ending:
 ##   wide soft fan (fish_open)    -> ROLYO -> the r form   (vowel, w or y)
 ##   narrow hard spike (fish_shut) -> DAGIT -> the d form   (consonant)
@@ -29,6 +30,19 @@ const LAND_TIME := 0.8
 const CAMERA_AT := Vector3(0.0, 12.5, 30.0)
 const CAMERA_LOOK := Vector3(0.0, 0.5, 15.0)
 const SIGN_FONT := 42
+## Where a tap can send the hook, on the water (y = 0): from the left edge of the view to
+## the right (the fish's tail reaches right, so less room there), from the beach to just
+## above the bottom of the screen. A tap on or beside the dock puts the hook in front of
+## it, and the hook never lands under the ROLYO or DAGIT button.
+const CAST_LEFT := -6.4
+const CAST_RIGHT := 5.4
+const CAST_NEAR := 16.2
+const CAST_FAR := 20.5
+const DOCK_HALF := 2.2   ## bite spots closer than this to the dock's middle go in front of it
+const DOCK_FRONT := 20.3
+const BUTTON_ROOM := Vector2(110, 50)  ## screen room kept between the fish and a move button
+const HOOK_ARC := 2.5    ## how high the hook flies on the cast
+const CHILD_HEIGHT := 1.9  ## the top of the child's head above its feet (the raised bubble sits above it)
 
 enum State { READY, CASTING, BITING, LANDED }
 
@@ -47,6 +61,7 @@ var _line: MeshInstance3D
 var _lantern: MeshInstance3D
 
 var _clock := 0.0
+var _bubble_box: VBoxContainer  ## holds the cream bubble; it moves up when a fish is under it
 
 var _ui: Control
 var _sign: Plank  ## the word before, on a wooden sign over the fish
@@ -94,15 +109,18 @@ func _process(delta: float) -> void:
 	if _fish and _sign.visible:
 		var at := _camera.unproject_position(_fish.global_position + Vector3(0, 0.8, 0))
 		_sign.position = at - Vector2(_sign.size.x / 2, _sign.size.y + 30)
+	_place_bubble()
 
 
+## A tap on the water casts the hook to that spot. Taps on buttons (Balik, ROLYO, DAGIT,
+## Susunod) never get here: the buttons take them first.
 func _unhandled_input(event: InputEvent) -> void:
 	if state != State.READY:
 		return
 	var click := event as InputEventMouseButton  # a touch arrives as a mouse click too
 	if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
 		get_viewport().set_input_as_handled()
-		cast()
+		cast_at(click.position)
 
 
 # --- what the tests and the play-through call ---
@@ -120,10 +138,37 @@ func cast() -> bool:
 	_sentence.hide()
 	_help_shown = int(_shown.help_level)
 	_swing_rod()
+	_fly_hook()
 	var tween := create_tween()
 	tween.tween_interval(CAST_TIME)
 	tween.tween_callback(_bite)
 	return true
+
+
+## Casts the hook to the water under the screen point `tap` (kept in reach, see
+## water_spot). Returns false if not ready.
+func cast_at(tap: Vector2) -> bool:
+	if state != State.READY or _trainer == null:
+		return false
+	_aim(water_spot(tap))
+	return cast()
+
+
+## The bite spot for a tap at screen point `tap`: where the tap meets the water, kept
+## between CAST_LEFT..CAST_RIGHT and CAST_NEAR..CAST_FAR, in front of the dock and clear
+## of the move buttons. A tap above the horizon keeps the current spot.
+func water_spot(tap: Vector2) -> Vector3:
+	var from := _camera.project_ray_origin(tap)
+	var dir := _camera.project_ray_normal(tap)
+	if dir.y >= -0.01:
+		return _bite_spot.position
+	var hit := from + dir * (-from.y / dir.y)
+	var spot := Vector3(clampf(hit.x, CAST_LEFT, CAST_RIGHT), 0.0, clampf(hit.z, CAST_NEAR, CAST_FAR))
+	if absf(spot.x) < DOCK_HALF and spot.z < DOCK_FRONT:
+		spot.z = DOCK_FRONT  # the dock is in the middle: the hook goes in front of it
+	while spot.z > CAST_NEAR and _under_a_button(spot):
+		spot.z = maxf(spot.z - 0.2, CAST_NEAR)  # out from under ROLYO/DAGIT, toward the island
+	return spot
 
 
 ## Answers as if the learner pressed the move for `word` (the r or d form).
@@ -246,6 +291,34 @@ func _land(result: Dictionary) -> void:
 		tween.tween_property(_fish, "global_position", hand, LAND_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tween.tween_property(_fish, "rotation_degrees:z", 70.0, LAND_TIME)
 		AnimatedModel.start(_fish, "flop")
+
+
+## Moves the bite spot (fish, shadow, lantern light and hook) to `spot` on the water,
+## and the child turns so the rod reaches toward it.
+func _aim(spot: Vector3) -> void:
+	_bite_spot.position = spot
+	_lantern.position = spot + Vector3(0, 0.03, 0)
+	_face_the_water()
+
+
+## True when a fish at bite spot `spot` would be under (or touching) ROLYO or DAGIT.
+func _under_a_button(spot: Vector3) -> bool:
+	var at := _camera.unproject_position(global_transform * spot)
+	for b: Control in _move_buttons.values():
+		if b.get_global_rect().grow_individual(BUTTON_ROOM.x, BUTTON_ROOM.y, BUTTON_ROOM.x, BUTTON_ROOM.y).has_point(at):
+			return true
+	return false
+
+
+## The hook flies from the rod tip to the bite spot in an arc while the rod whips forward.
+func _fly_hook() -> void:
+	var from := _rod_pivot.global_transform * Vector3(0, 1.2, 1.4)
+	var to := global_transform * (_bite_spot.position + Vector3(-1.2, 0.05, 0))
+	_bobber.global_position = from
+	_bobber.show()
+	create_tween().tween_method(func(t: float) -> void:
+		if state == State.CASTING:
+			_bobber.global_position = from.lerp(to, t) + Vector3(0, sin(PI * t) * HOOK_ARC, 0), 0.0, 1.0, CAST_TIME)
 
 
 # --- 3D pieces ---
@@ -398,6 +471,7 @@ func _build_ui() -> void:
 	# The cream bubble at the bottom centre, between the two moves: the cast prompt,
 	# hints, the rule and the example. It grows upward for longer feedback.
 	var bottom := VBoxContainer.new()  # keeps the bubble at the bottom, as tall as its text
+	_bubble_box = bottom
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_top = -320
 	bottom.offset_bottom = -14
@@ -441,6 +515,35 @@ func _build_ui() -> void:
 	_next.pressed.connect(next)
 	_next.hide()
 	_ui.add_child(_next)
+
+
+## The cream bubble sits at the bottom centre, unless a fish in the water would be under
+## it (a cast to the middle, in front of the dock): then it goes up above the child's
+## head, so the fish's tail, its word and the child all stay in sight, and moves right
+## if a panel there (the contest lamp board) would cover it.
+func _place_bubble() -> void:
+	if _bubble_box == null:
+		return
+	var bottom := -14.0
+	var shift := 0.0
+	if _fish and state == State.BITING and _feedback_panel.visible:
+		var view := get_viewport().get_visible_rect().size
+		var at := _camera.unproject_position(_fish.global_position)
+		var panel := _feedback_panel.get_global_rect()
+		var width := panel.size.x
+		var left := (view.x - width) / 2.0
+		var fish_half := 120.0  # about half a fish, on screen
+		if at.y + 40.0 > view.y + bottom - panel.size.y and at.x + fish_half > left and at.x - fish_half < left + width:
+			var head := _camera.unproject_position(_child.global_position + Vector3(0, CHILD_HEIGHT, 0))
+			bottom = minf(head.y, _sign.position.y if _sign.visible else head.y) - 8.0 - view.y
+			var raised := Rect2(left, view.y + bottom - panel.size.y, width, panel.size.y)
+			for board in _ui.get_children():
+				if board is ContestBoard and board.visible and board.get_global_rect().intersects(raised):
+					shift = minf(board.get_global_rect().end.x + 10.0 - left, view.x - 14.0 - width - left)
+	_bubble_box.offset_bottom = bottom
+	_bubble_box.offset_top = bottom - 306.0
+	_bubble_box.offset_left = shift
+	_bubble_box.offset_right = shift
 
 
 ## ROLYO gives the r form, DAGIT the d form (Texts.MOVES); the words come from the pair.
