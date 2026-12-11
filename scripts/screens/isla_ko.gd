@@ -42,9 +42,11 @@ func _ready() -> void:
 	add_child(shade)
 	var rows := UiKit.centred_panel(self, Vector2(0.86, 0.9))
 	var top := HBoxContainer.new()
-	var title := UiKit.title(Texts.ISLA_KO_TITLE)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(title)
+	top.add_theme_constant_override("separation", 12)
+	top.add_child(UiKit.plank_title(Texts.ISLA_KO_TITLE))
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(gap)
 	var journal := UiKit.button(Texts.ISLA_KO_JOURNAL, UiKit.GO_COLOR, 200)
 	journal.pressed.connect(_show_journal)
 	top.add_child(journal)
@@ -83,7 +85,7 @@ func _show_summary() -> void:
 		var text: String = item.name
 		if not earned:
 			text += "  (" + Texts.ISLA_KO_NEEDS % (item.bituin - bituin) + ")"
-		grid.add_child(UiKit.label(text, UiKit.TEXT_SMALL, UiKit.TEXT_COLOR if earned else UiKit.BACK_COLOR))
+		grid.add_child(UiKit.label(text, UiKit.TEXT_SMALL, UiKit.TEXT_COLOR if earned else Color(0.55, 0.5, 0.45)))
 	_body.add_child(grid)
 
 	_body.add_child(UiKit.label(Texts.ISLA_KO_SHIRTS, UiKit.FONT_SIZE, UiKit.TITLE_COLOR))

@@ -17,13 +17,18 @@ const LAMP_ON := Color(1.0, 0.85, 0.2, 1.0)
 const NUMBER_SIZE := UiKit.TEXT_BIG
 const NAME_SIZE := UiKit.TEXT_SMALL
 const ICON_RADIUS := 16.0
-const ROW_Y := 26.0          ## centre line of the coin / star / today row
-const NAME_Y := 66.0         ## baseline of "Barya", "Bituin", "Ngayon" under the row
-const LAMP_Y := 112.0
-const LAMP_NAME_Y := 164.0   ## baseline of "Patinig", "Katinig", "W at Y"
+const ROW_Y := 26.0          ## centre line of the coin / star / today pills
+const PILL_HEIGHT := 52.0    ## each number sits on its own glossy blue pill (the mockup)
+const PILL_GAP := 10.0
+const NAME_Y := 58.0         ## below this the lamps row starts (the pills end above it)
+const LAMP_Y := 100.0        ## centre line of the lamps in the panel under the pills
+const LAMP_NAME_Y := 156.0   ## the lamps panel's bottom ("Patinig", "Katinig", "W at Y" under the lamps)
+const LAMP_ROW_TOP := 68.0
+const PILL := Color(0.13, 0.45, 0.86, 1)      ## UiKit.ROUND_COLOR
+const PILL_LIP := Color(0.06, 0.25, 0.52, 1)
 const OUTLINE := Color(0.1, 0.2, 0.3)
 ## The rounded backing behind the numbers and lamps, so they read on sand, grass and sea.
-const BACKING := Color(0.05, 0.15, 0.25, 0.6)
+const BACKING := Color(0.05, 0.15, 0.25, 0.55)  ## the dark see-through panel behind the lamps
 const BACKING_PAD := 14.0
 const COUNT_DELAY := 0.45    ## the flying reward takes this long to reach the box
 const COUNT_TIME := 0.4
@@ -132,49 +137,77 @@ func content_rect() -> Rect2:
 	return Rect2(get_global_transform() * local.position, local.size)
 
 
-## The rounded backing, in the box's own coordinates.
+## Everything drawn (the three pills and, under them, the lamps row), in the box's own
+## coordinates.
 func backing_rect() -> Rect2:
-	var places := _layout()
-	var left: float = places["coin"].x - ICON_RADIUS
-	left = minf(left, _name_left("coin"))
+	var left: float = _pill_rect("coin").position.x
+	var bottom := PILL_HEIGHT + 6.0
 	if not _lamps.is_empty():
-		left = minf(left, _lamp_centre(_lamps.size() - 1).x - LAMP_GAP / 2.0)
-	left -= BACKING_PAD
-	var bottom := (LAMP_NAME_Y if not _lamps.is_empty() else NAME_Y) + BACKING_PAD
+		left = minf(left, lamp_row_rect().position.x)
+		bottom = LAMP_NAME_Y
 	return Rect2(left, 0, size.x - left, bottom)
 
 
-## Icon centres, right to left: today at the right edge, then the bituin, then the coins.
-## Each picture and its number make a group as wide as its name underneath, at least.
+## Pill centres of the pictures, right to left: today at the right edge, then the
+## bituin, then the coins. Each pill is as wide as its picture and number.
 func _layout() -> Dictionary:
-	var font := get_theme_default_font()
 	var at := {}
-	var x := size.x - BACKING_PAD
-	for i in range(KINDS.size() - 1, -1, -1):
-		var kind: String = KINDS[i]
-		var width := font.get_string_size(_text(kind), HORIZONTAL_ALIGNMENT_LEFT, -1, NUMBER_SIZE).x
-		var group := maxf(ICON_RADIUS * 2.0 + 8.0 + width, _name_width(kind))
-		at[kind] = Vector2(x - group + ICON_RADIUS + (group - (ICON_RADIUS * 2.0 + 8.0 + width)) / 2.0, ROW_Y)
-		x -= group + 26.0
+	for kind: String in KINDS:
+		at[kind] = _pill_rect(kind).position + Vector2(PILL_HEIGHT / 2.0, PILL_HEIGHT / 2.0)
 	return at
+
+
+func _pill_width(kind: String) -> float:
+	var width := get_theme_default_font().get_string_size(_text(kind), HORIZONTAL_ALIGNMENT_LEFT, -1, NUMBER_SIZE).x
+	return PILL_HEIGHT + 6.0 + width + 22.0
+
+
+## A kind's pill, in the box's own coordinates.
+func _pill_rect(kind: String) -> Rect2:
+	var x := size.x
+	for i in range(KINDS.size() - 1, -1, -1):
+		var width := _pill_width(KINDS[i])
+		x -= width
+		if KINDS[i] == kind:
+			return Rect2(x, 0, width, PILL_HEIGHT)
+		x -= PILL_GAP
+	return Rect2()
 
 
 func _name_width(kind: String) -> float:
 	return get_theme_default_font().get_string_size(Texts.HUD_NAMES[kind], HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x
 
 
-## Where a kind's name starts: centred under its picture and number.
-func _name_left(kind: String) -> float:
+## Each lamp with its name under it, right to left from the box's right edge: one
+## Rect2 per lamp (the part a tap lands on), in lamp_order().
+func _lamp_slots() -> Array[Rect2]:
 	var font := get_theme_default_font()
-	var centre: Vector2 = _layout()[kind]
-	var width := font.get_string_size(_text(kind), HORIZONTAL_ALIGNMENT_LEFT, -1, NUMBER_SIZE).x
-	var middle := centre.x - ICON_RADIUS + (ICON_RADIUS * 2.0 + 8.0 + width) / 2.0
-	return middle - _name_width(kind) / 2.0
+	var keys := _lamps.keys()
+	var slots: Array[Rect2] = []
+	slots.resize(keys.size())
+	var x := size.x - BACKING_PAD
+	for i in range(keys.size() - 1, -1, -1):
+		var lamp_name: String = Texts.LAMP_NAMES.get(keys[i], keys[i])
+		var width := maxf(LAMP_RADIUS * 2.0, font.get_string_size(lamp_name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x) + 16.0
+		x -= width
+		slots[i] = Rect2(x, LAMP_ROW_TOP, width, LAMP_NAME_Y - LAMP_ROW_TOP)
+		x -= 8.0
+	return slots
+
+
+## The dark see-through panel behind the lamps.
+func lamp_row_rect() -> Rect2:
+	var slots := _lamp_slots()
+	if slots.is_empty():
+		return Rect2()
+	return Rect2(slots[0].position.x - BACKING_PAD, LAMP_ROW_TOP, size.x - slots[0].position.x + BACKING_PAD, LAMP_NAME_Y - LAMP_ROW_TOP)
 
 
 ## The centre of lamp `index`, counted from the right.
 func _lamp_centre(index: int) -> Vector2:
-	return Vector2(size.x - BACKING_PAD - LAMP_GAP / 2.0 - index * LAMP_GAP, LAMP_Y)
+	var slots := _lamp_slots()
+	var slot: Rect2 = slots[slots.size() - 1 - index]
+	return Vector2(slot.get_center().x, LAMP_Y)
 
 
 ## Lamp contexts left to right, as drawn.
@@ -189,9 +222,14 @@ func lamp_global(context: String) -> Vector2:
 	return get_global_transform() * _lamp_centre(index)
 
 
-## Touches only land on the backing; the rest of the wide box lets them through.
+## Touches only land on the pills and the lamps row; the rest of the wide box lets them through.
 func _has_point(point: Vector2) -> bool:
-	return visible and backing_rect().has_point(point)
+	if not visible:
+		return false
+	for kind: String in KINDS:
+		if _pill_rect(kind).grow(PILL_GAP / 2.0).has_point(point):
+			return true
+	return not _lamps.is_empty() and lamp_row_rect().has_point(point)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -207,20 +245,16 @@ func _gui_input(event: InputEvent) -> void:
 ## What is under a point of the box: "coin", "star", "today", a lamp's context, or "".
 func thing_at(point: Vector2) -> String:
 	var keys := _lamps.keys()
+	var slots := _lamp_slots()
 	for i in keys.size():
-		if point.distance_to(_lamp_centre(keys.size() - 1 - i)) <= LAMP_GAP / 2.0 and point.y > NAME_Y + 6.0:
+		if slots[i].grow(7.0).has_point(point):
 			return keys[i]
-	if point.y > NAME_Y + 6.0:
+	if point.y > NAME_Y:
 		return ""
-	var best := ""
-	var best_distance := INF
-	var places := _layout()
 	for kind: String in KINDS:
-		var d := absf(point.x - (_name_left(kind) + _name_width(kind) / 2.0))
-		if d < best_distance:
-			best = kind
-			best_distance = d
-	return best
+		if _pill_rect(kind).grow(PILL_GAP / 2.0).has_point(point):
+			return kind
+	return ""
 
 
 ## Shows what a picture or lamp means under the box, and reads it aloud when the
@@ -275,35 +309,57 @@ func _add_tip() -> void:
 
 func _draw() -> void:
 	var font := get_theme_default_font()
-	var back := StyleBoxFlat.new()
-	back.bg_color = BACKING
-	back.set_corner_radius_all(22)
-	draw_style_box(back, backing_rect())
-	var places := _layout()
 	for kind: String in KINDS:
-		var centre: Vector2 = places[kind]
+		var pill := _pill_rect(kind)
+		_draw_pill(pill)
+		var centre: Vector2 = pill.position + Vector2(PILL_HEIGHT / 2.0, PILL_HEIGHT / 2.0)
 		var grow: float = 1.0 + 0.35 * float(_pop[kind])
+		draw_circle(centre, PILL_HEIGHT / 2.0 - 5.0, Color(1, 1, 1, 0.22))
 		draw_icon(self, kind, centre, ICON_RADIUS * grow)
 		var size_now := int(NUMBER_SIZE * grow)
-		var at := centre + Vector2(ICON_RADIUS + 8.0, size_now * 0.36)
-		draw_string_outline(font, at, _text(kind), HORIZONTAL_ALIGNMENT_LEFT, -1, size_now, 8, OUTLINE)
+		var at := Vector2(pill.position.x + PILL_HEIGHT + 4.0, centre.y + size_now * 0.36)
+		draw_string_outline(font, at, _text(kind), HORIZONTAL_ALIGNMENT_LEFT, -1, size_now, 7, PILL_LIP)
 		draw_string(font, at, _text(kind), HORIZONTAL_ALIGNMENT_LEFT, -1, size_now, Color.WHITE)
-		var label_at := Vector2(_name_left(kind), NAME_Y)
-		draw_string_outline(font, label_at, Texts.HUD_NAMES[kind], HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE, 6, OUTLINE)
-		draw_string(font, label_at, Texts.HUD_NAMES[kind], HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE, Color(1, 0.95, 0.8))
-	if not _lamps.is_empty():  # a thin line between the numbers and the lamps
-		draw_line(Vector2(backing_rect().position.x + 16, NAME_Y + 12), Vector2(size.x - 16, NAME_Y + 12), Color(1, 1, 1, 0.2), 2.0)
+	if _lamps.is_empty():
+		return
+	var row := StyleBoxFlat.new()
+	row.bg_color = BACKING
+	row.border_color = Color(1, 1, 1, 0.25)
+	row.set_border_width_all(2)
+	row.set_corner_radius_all(22)
+	draw_style_box(row, lamp_row_rect())
 	var keys := _lamps.keys()
+	var slots := _lamp_slots()
 	for i in keys.size():
 		var context: String = keys[i]
 		var lamp: Dictionary = _lamps[context]
-		var centre := _lamp_centre(keys.size() - 1 - i)
+		var centre := Vector2(slots[i].get_center().x, LAMP_Y)
 		draw_lamp(self, centre, LAMP_RADIUS, int(lamp.correct), int(lamp.needed), bool(lamp.passed))
 		var lamp_name: String = Texts.LAMP_NAMES.get(context, context)
-		var width := font.get_string_size(lamp_name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x
-		var at := Vector2(centre.x - width / 2, LAMP_NAME_Y)
+		var name_w := font.get_string_size(lamp_name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x
+		var at := Vector2(centre.x - name_w / 2.0, LAMP_NAME_Y - 12.0)
 		draw_string_outline(font, at, lamp_name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE, 6, OUTLINE)
 		draw_string(font, at, lamp_name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE, Color.WHITE)
+
+
+## A glossy blue pill like the start screen's round buttons: white rim, darker lip,
+## a soft shine on its top half.
+func _draw_pill(pill: Rect2) -> void:
+	var radius := int(PILL_HEIGHT / 2.0)
+	var lip := StyleBoxFlat.new()
+	lip.bg_color = PILL_LIP
+	lip.set_corner_radius_all(radius)
+	draw_style_box(lip, Rect2(pill.position + Vector2(0, 5), pill.size))
+	var face := StyleBoxFlat.new()
+	face.bg_color = PILL
+	face.border_color = Color(1, 1, 1, 0.9)
+	face.set_border_width_all(3)
+	face.set_corner_radius_all(radius)
+	draw_style_box(face, pill)
+	var shine := StyleBoxFlat.new()
+	shine.bg_color = Color(1, 1, 1, 0.16)
+	shine.set_corner_radius_all(radius - 6)
+	draw_style_box(shine, Rect2(pill.position + Vector2(PILL_HEIGHT * 0.9, 5), Vector2(pill.size.x - PILL_HEIGHT * 0.9 - 10, pill.size.y * 0.38)))
 
 
 ## One context lamp: dark until the first right answers, then a gold ring grows round it

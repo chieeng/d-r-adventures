@@ -12,15 +12,16 @@ extends CanvasLayer
 ## The back button again, or Esc, while the panel is open works like Ituloy.
 ## The screens' own Balik buttons are not touched: they still leave a station.
 
+signal sound_changed  ## the HUD's round sound button redraws its picture
 signal to_start  ## main.gd shows the start screen
 signal how_to_play  ## main.gd shows the tutorial (Tutorial) again
 
 const BUTTON_SIZE := 84.0     ## the round pause button, big enough for small fingers
 const MARGIN := 16.0
-const FILL := Color(0.55, 0.38, 0.2, 0.85)   ## UiKit.BORDER_COLOR, a little see-through
+const FILL := UiKit.ROUND_COLOR   ## the blue of the start screen's round buttons
 const RIM := Color(1, 1, 1, 0.85)
 const BARS := Color(1, 1, 1, 1)
-const PANEL_BUTTON := Vector2(420, 88)
+const PANEL_BUTTON := Vector2(420, 80)
 const PANEL_FONT := UiKit.TEXT_BIG
 
 var button: Button        ## the round pause button
@@ -123,13 +124,22 @@ func _add_button() -> void:
 	SafeArea.keep_inside(button)  # clear of a notch or rounded corner on the phone
 
 
-## A brown circle with a white rim and the two white pause bars.
+## A blue rounded button with a white rim and a darker lip, like the start screen's
+## home and sound buttons, and the two white pause bars.
 func _draw_button() -> void:
-	var centre := Vector2(BUTTON_SIZE, BUTTON_SIZE) / 2.0
-	var radius := BUTTON_SIZE / 2.0 - 3.0
-	var fill := FILL.lightened(0.15) if button.is_hovered() else FILL
-	button.draw_circle(centre, radius, fill)
-	button.draw_arc(centre, radius, 0.0, TAU, 48, RIM, 4.0, true)
+	var fill := FILL.lightened(0.12) if button.is_hovered() else FILL
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = RIM
+	box.set_border_width_all(3)
+	box.border_width_bottom = 3
+	box.set_corner_radius_all(22)
+	box.anti_aliasing = true
+	var lip := box.duplicate() as StyleBoxFlat
+	lip.bg_color = FILL.darkened(0.4)
+	button.draw_style_box(lip, Rect2(Vector2(3, 8), Vector2(BUTTON_SIZE - 6, BUTTON_SIZE - 9)))
+	button.draw_style_box(box, Rect2(Vector2(3, 3), Vector2(BUTTON_SIZE - 6, BUTTON_SIZE - 10)))
+	var centre := Vector2(BUTTON_SIZE / 2.0, BUTTON_SIZE / 2.0 - 2.0)
 	var bar := Vector2(BUTTON_SIZE * 0.12, BUTTON_SIZE * 0.4)
 	var gap := BUTTON_SIZE * 0.08
 	button.draw_rect(Rect2(centre + Vector2(-gap - bar.x, -bar.y / 2.0), bar), BARS)
@@ -144,7 +154,7 @@ func _add_panel() -> void:
 	panel.hide()
 	add_child(panel)
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.45)
+	dim.color = Color(0, 0, 0, 0.3)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(dim)
@@ -157,36 +167,59 @@ func _add_panel() -> void:
 	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	box.grow_vertical = Control.GROW_DIRECTION_BOTH
 	panel.add_child(box)
+	box.offset_top = 22  # a little low: room above for the plank
+	box.offset_bottom = 22
+	var style := UiKit.card_style()
+	style.content_margin_top = 34
+	style.content_margin_left = 32
+	style.content_margin_right = 32
+	style.content_margin_bottom = 24
+	box.add_theme_stylebox_override("panel", style)
 	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 18)
+	rows.add_theme_constant_override("separation", 14)
 	box.add_child(rows)
-	var title := UiKit.title(Texts.PAUSE_TITLE)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rows.add_child(title)
-	var saved := UiKit.label(Texts.PAUSE_SAVED, UiKit.TEXT_BODY)
+	# The start screen's look: an orange plank with sparkles across the top edge, leaves
+	# at the bottom corners, and the four buttons with their pictures.
+	rows.add_child(UiKit.header_plank(Texts.PAUSE_TITLE))
+	var saved := UiKit.label(Texts.PAUSE_SAVED, UiKit.TEXT_BODY, UiKit.TITLE_COLOR)
 	saved.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rows.add_child(saved)
 
-	resume_button = _panel_button(Texts.PAUSE_RESUME, UiKit.GO_COLOR)
+	resume_button = _panel_button(Texts.PAUSE_RESUME, UiKit.GO_COLOR, "play")
 	resume_button.pressed.connect(close)
 	rows.add_child(resume_button)
-	how_to_button = _panel_button(Texts.PAUSE_HOW_TO, Color(0.75, 0.55, 0.15, 1))
+	how_to_button = _panel_button(Texts.PAUSE_HOW_TO, Color(0.95, 0.6, 0.1, 1), "pad")
 	how_to_button.pressed.connect(show_how_to_play)
 	rows.add_child(how_to_button)
-	sound_button = _panel_button(Texts.PAUSE_SOUND_ON, Color(0.25, 0.45, 0.65, 1))
+	sound_button = _panel_button(Texts.PAUSE_SOUND_ON, UiKit.ROUND_COLOR, "sound")
 	sound_button.pressed.connect(toggle_sound)
 	rows.add_child(sound_button)
-	start_button = _panel_button(Texts.PAUSE_TO_START, UiKit.BACK_COLOR)
+	start_button = _panel_button(Texts.PAUSE_TO_START, Color(0.6, 0.58, 0.56, 1), "exit")
 	start_button.pressed.connect(go_to_start)
 	rows.add_child(start_button)
+	var leaves := Control.new()
+	leaves.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	leaves.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	leaves.draw.connect(func() -> void:
+		var h := leaves.size.y
+		var w := leaves.size.x
+		# Leaves sticking out of the bottom corners, never over the buttons.
+		UiKit.draw_frond(leaves, Vector2(-24, h - 20), PI + 0.5, 70.0, 0.25)
+		UiKit.draw_frond(leaves, Vector2(-24, h - 20), PI - 0.35, 64.0, -0.2)
+		UiKit.draw_frond(leaves, Vector2(w + 24, h - 20), -0.5, 70.0, -0.25)
+		UiKit.draw_frond(leaves, Vector2(w + 24, h - 20), 0.35, 64.0, 0.2))
+	box.add_child(leaves)
 
 
-func _panel_button(text: String, color: Color) -> Button:
+func _panel_button(text: String, color: Color, icon: String) -> Button:
 	var b := UiKit.button(text, color, PANEL_BUTTON.x)
 	b.custom_minimum_size = PANEL_BUTTON
 	b.add_theme_font_size_override("font_size", PANEL_FONT)
+	UiKit.add_icon(b, icon)
 	return b
 
 
 func _sync_sound() -> void:
 	sound_button.text = Texts.PAUSE_SOUND_OFF if Sfx.is_muted() else Texts.PAUSE_SOUND_ON
+	sound_button.get_node("Icon").queue_redraw()
+	sound_changed.emit()

@@ -263,7 +263,9 @@ func show_boat_news() -> void:
 	_news = layer
 	# On the left, so the bangka on the right side of the dock stays in view.
 	var rows := UiKit.panel_at(layer, Rect2(0.03, 0.2, 0.44, 0.56))
-	rows.add_child(UiKit.title(Texts.BOAT_NEWS_TITLE))
+	var plank := UiKit.plank_title(Texts.BOAT_NEWS_TITLE)
+	plank.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	rows.add_child(plank)
 	rows.add_child(UiKit.label(Texts.BOAT_NEWS_FROM, 22, UiKit.TITLE_COLOR, true))
 	for line: String in Texts.BOAT_NEWS:
 		rows.add_child(UiKit.label("• " + line, 26, UiKit.TEXT_COLOR, true))
@@ -399,6 +401,8 @@ func refresh_progress() -> void:
 		peg.set_meta("progress", id)
 		stand.add_child(peg)
 		_add_board(post, i, String(areas[i].get("name", id)), won)
+		if i > 0 and not (store and IslandLock.is_open(store.current, id)):
+			_add_lock(post, i, String(areas[i].get("name", id)))
 
 
 ## A faint ring where a medal will hang: the place is there, waiting to be filled.
@@ -472,6 +476,24 @@ func _add_board(post: Node3D, index: int, island_name: String, won: bool) -> voi
 		star.material_override = gold
 		star.set_meta("progress", island_name)
 		post.add_child(star)
+
+
+## A padlock on a locked island's board, where the star goes once it is won.
+func _add_lock(post: Node3D, index: int, island_name: String) -> void:
+	var at: Vector3 = BOARDS[index]
+	var side := signf(at.x)
+	var lock := Sprite3D.new()
+	lock.texture = IslandLock.icon()
+	lock.pixel_size = 0.4 / IslandLock.ICON_SIZE  # 0.4 m, a little taller than the board
+	lock.position = Vector3(at.x + side * (sign_width(island_name) / 2.0 + 0.24), at.y, 0.12)
+	lock.name = "Lock%d" % index
+	lock.set_meta("progress", island_name)
+	post.add_child(lock)
+
+
+## True when the island's board on the signpost has a padlock (for the tests).
+func board_locked(index: int) -> bool:
+	return get_node_or_null("Signpost/Lock%d" % index) != null
 
 
 ## How wide an island's board on the signpost is: its name in the sign's letters, plus room.

@@ -9,8 +9,8 @@ signal pressed
 
 const DIAMETER := 190.0
 const MARGIN := 30.0
-const FILL := Color(0.2, 0.55, 0.35, 0.85)   ## UiKit.GO_COLOR, a little see-through
-const RIM := Color(1, 1, 1, 0.8)
+const FILL := Color(0.2, 0.58, 0.32, 0.96)   ## UiKit.GO_COLOR, bright like the start screen
+const RIM := Color(1, 0.96, 0.84, 1)  ## the mockup's cream ring
 const INK := Color(0.1, 0.2, 0.3)
 
 var _touch_index := -1
@@ -74,9 +74,11 @@ func _hits(viewport_position: Vector2) -> bool:
 func _draw() -> void:
 	var centre := size / 2.0
 	var radius := DIAMETER / 2.0 * (1.0 - 0.08 * _down)
-	draw_circle(centre + Vector2(0, 6), radius, Color(0, 0, 0, 0.25))
+	draw_circle(centre + Vector2(0, 10), radius, Color(0, 0, 0, 0.22))
+	draw_circle(centre + Vector2(0, 7.0 * (1.0 - _down)), radius, Color(0.08, 0.3, 0.16))  # the lip, as on the start screen
 	draw_circle(centre, radius, FILL.lightened(0.15 * _down))
-	draw_arc(centre, radius, 0.0, TAU, 64, RIM, 5.0, true)
+	draw_circle(centre + Vector2(0, -radius * 0.45), radius * 0.5, Color(1, 1, 1, 0.05))  # a soft shine
+	draw_arc(centre, radius + 2.0, 0.0, TAU, 64, RIM, 9.0, true)
 	# An up arrow over the word.
 	var tip := centre + Vector2(0, -radius * 0.62)
 	var arrow := PackedVector2Array([

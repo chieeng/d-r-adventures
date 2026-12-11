@@ -139,6 +139,7 @@ func cast() -> bool:
 	_help_shown = int(_shown.help_level)
 	_swing_rod()
 	_fly_hook()
+	Sfx.play(self, "cast")  # the line whooshes out
 	var tween := create_tween()
 	tween.tween_interval(CAST_TIME)
 	tween.tween_callback(_bite)
@@ -177,6 +178,7 @@ func choose(word: String) -> Dictionary:
 		return {}
 	if state == State.CASTING:
 		_bite()
+	splash(0.85)  # the hook jerks the fish in the water (ROLYO / DAGIT)
 	var result: Dictionary = Store.answer(_trainer, word, Time.get_ticks_msec() - _started_ms)
 	_update_progress()
 	_react(result)
@@ -241,10 +243,17 @@ func _bite() -> void:
 		return
 	state = State.BITING
 	_started_ms = Time.get_ticks_msec()
+	splash(1.25)  # the hook drops into the water: a small, higher plip
 	_bobber.position = _bite_spot.position + Vector3(-1.2, 0.05, 0)
 	_bobber.show()
 	_show_fish(_help_shown, true)
 	_show_move_buttons()
+
+
+## A splash in the water. `pitch` above 1 makes it smaller and lighter (the hook),
+## below 1 bigger (the fish).
+func splash(pitch := 1.0) -> void:
+	Sfx.play(self, "splash", 0.05, pitch)
 
 
 func _missed(result: Dictionary) -> void:
@@ -436,10 +445,7 @@ func _build_ui() -> void:
 	var back := UiKit.button(Texts.BACK, UiKit.BACK_COLOR, 140)
 	back.pressed.connect(func() -> void: finished.emit(_pass_message))
 	top.add_child(back)
-	var title := UiKit.label(Texts.STATION_TITLES.get(station_id, IslandScreen.STATION_NAMES.get(station_id, station_id)), UiKit.TEXT_TITLE, Color.WHITE)
-	title.add_theme_color_override("font_outline_color", Color(0.1, 0.2, 0.3))
-	title.add_theme_constant_override("outline_size", 8)
-	top.add_child(title)
+	top.add_child(UiKit.plank_title(Texts.STATION_TITLES.get(station_id, IslandScreen.STATION_NAMES.get(station_id, station_id))))
 	_ui.add_child(top)
 	SafeArea.keep_inside(top)  # Balik and the title clear of a notch on the phone
 	_progress = ProgressRow.new()  # 8 fish that fill, not "Tama sa huling 10: 5/8"

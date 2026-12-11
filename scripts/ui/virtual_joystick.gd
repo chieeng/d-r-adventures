@@ -57,10 +57,21 @@ func _move_knob(local: Vector2) -> void:
 ## Dark ring, dark see-through base and a white knob with a dark rim: the joystick reads on
 ## bright sand and white foam as well as on grass and the sea.
 const INK := Color(0.1, 0.2, 0.3)          ## the HUD's outline colour
-const BASE := Color(0.05, 0.15, 0.25, 0.35)
-const RING := Color(0.1, 0.2, 0.3, 0.9)
-const RING_LIGHT := Color(1, 1, 1, 0.8)
-const ARROW := Color(1, 1, 1, 0.75)
+## The mockup's cream joystick: a sand-coloured base, a beige ring, light arrows.
+const BASE := Color(0.82, 0.76, 0.58, 0.85)
+const RING := Color(0.97, 0.93, 0.82, 1)
+const RING_LIGHT := Color(0.7, 0.62, 0.46, 0.9)
+const ARROW := Color(1, 0.98, 0.92, 0.95)
+## At sea the joystick is blue with a white ring (the mockup), so it reads on the water.
+const SEA_BASE := Color(0.13, 0.45, 0.86, 0.75)
+const SEA_RING := Color(0.07, 0.3, 0.62, 1)
+const SEA_RING_LIGHT := Color(1, 1, 1, 0.9)
+
+var blue := false:
+	set(value):
+		if blue != value:
+			blue = value
+			queue_redraw()
 
 
 func _ready() -> void:
@@ -69,9 +80,9 @@ func _ready() -> void:
 
 func _draw() -> void:
 	var centre := size / 2.0
-	draw_circle(centre, base_radius, BASE)
-	draw_arc(centre, base_radius, 0.0, TAU, 64, RING, 7.0, true)
-	draw_arc(centre, base_radius - 5.0, 0.0, TAU, 64, RING_LIGHT, 2.5, true)
+	draw_circle(centre, base_radius, SEA_BASE if blue else BASE)
+	draw_arc(centre, base_radius, 0.0, TAU, 64, SEA_RING if blue else RING, 7.0, true)
+	draw_arc(centre, base_radius - 5.0, 0.0, TAU, 64, SEA_RING_LIGHT if blue else RING_LIGHT, 2.5, true)
 	# Four small arrows: the joystick moves every way.
 	for i in 4:
 		var dir := Vector2.from_angle(i * PI / 2.0)
@@ -80,5 +91,5 @@ func _draw() -> void:
 		draw_colored_polygon(PackedVector2Array([tip, tip - dir * 14.0 + side * 11.0, tip - dir * 14.0 - side * 11.0]), ARROW)
 	var knob := centre + _knob
 	draw_circle(knob + Vector2(0, 4), knob_radius, Color(0, 0, 0, 0.25))  # a soft shadow
-	draw_circle(knob, knob_radius + 4.0, INK)
+	draw_circle(knob, knob_radius + 4.0, SEA_RING if blue else Color(0.72, 0.64, 0.5))
 	draw_circle(knob, knob_radius, Color(1, 1, 1, 0.95))
