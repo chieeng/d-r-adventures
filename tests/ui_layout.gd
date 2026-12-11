@@ -289,6 +289,14 @@ func _check_board_small(shape: String, where: String) -> void:
 	var style: StyleBoxFlat = board.get_theme_stylebox("panel")
 	check(style.bg_color.a < 0.8, "%s: the lamp board is see-through on %s" % [shape, where])
 	check(board.get_index() < screen._sign.get_index(), "%s: the word sign draws over the lamp board on %s" % [shape, where])
+	# Every count and lamp name fits its column whole ("11/12", never cut to "11/1").
+	var font: Font = board.get_theme_default_font()
+	for count in ["15/15", "12/12", "11/12"]:
+		var wide := font.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, UiKit.TEXT_SMALL).x
+		check(wide <= ContestBoard.LINE_WIDTH, "%s: the count \"%s\" fits the lamp board on %s (%d > %d)" % [shape, count, where, wide, ContestBoard.LINE_WIDTH])
+	for lamp_name: String in Texts.LAMP_NAMES.values():
+		var wide := font.get_string_size(lamp_name, HORIZONTAL_ALIGNMENT_LEFT, -1, UiKit.TEXT_SMALL).x
+		check(wide <= ContestBoard.NAME_WIDTH, "%s: the lamp name \"%s\" fits the lamp board on %s" % [shape, lamp_name, where])
 
 
 func _find_stats(node: Node) -> HudStats:
