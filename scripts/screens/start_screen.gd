@@ -51,7 +51,7 @@ func _ready() -> void:
 	var first: Control = null
 	var codes: Array[String] = Store.saved_codes()
 	if not codes.is_empty():
-		rows.add_child(UiKit.label(Texts.START_SAVED, 28, UiKit.TITLE_COLOR))
+		rows.add_child(UiKit.label(Texts.START_SAVED, UiKit.TEXT_HINT, UiKit.TITLE_COLOR))
 		var grid := GridContainer.new()
 		grid.columns = 2
 		grid.add_theme_constant_override("h_separation", 12)
@@ -75,13 +75,13 @@ func _ready() -> void:
 		line.custom_minimum_size.y = 3
 		rows.add_child(line)
 
-	rows.add_child(UiKit.label(Texts.START_NEW, 28, UiKit.TITLE_COLOR))
+	rows.add_child(UiKit.label(Texts.START_NEW, UiKit.TEXT_HINT, UiKit.TITLE_COLOR))
 	_code = LineEdit.new()
 	_code.placeholder_text = Texts.START_CODE
 	_code.max_length = Profile.CODE_MAX
 	_code.custom_minimum_size = Vector2(0, 72)
 	_code.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_code.add_theme_font_size_override("font_size", 32)
+	_code.add_theme_font_size_override("font_size", UiKit.TEXT_BIG)
 	_code.add_theme_color_override("font_color", UiKit.TEXT_COLOR)
 	_code.add_theme_color_override("font_placeholder_color", Color(UiKit.TEXT_COLOR, 0.4))
 	_code.add_theme_color_override("caret_color", UiKit.TITLE_COLOR)
@@ -101,7 +101,7 @@ func _ready() -> void:
 
 	var grade_row := HBoxContainer.new()
 	grade_row.add_theme_constant_override("separation", 10)
-	var grade_label := UiKit.label(Texts.START_GRADE, 26)
+	var grade_label := UiKit.label(Texts.START_GRADE, UiKit.TEXT_BODY)
 	grade_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grade_row.add_child(grade_label)
 	for g in GRADES:
@@ -114,18 +114,18 @@ func _ready() -> void:
 
 	var go := UiKit.button(Texts.START_GO, Color(0.93, 0.5, 0.16), 0)
 	go.custom_minimum_size.y = 80
-	go.add_theme_font_size_override("font_size", 34)
+	go.add_theme_font_size_override("font_size", UiKit.TEXT_BIG)
 	_white_text(go)
 	go.pressed.connect(_on_go)
 	rows.add_child(go)
-	_message = UiKit.label("", 22, Color(0.7, 0.25, 0.15), true)
+	_message = UiKit.label("", UiKit.TEXT_SMALL, Color(0.7, 0.25, 0.15), true)
 	rows.add_child(_message)
 
 	# For the researcher, not the learner: quiet colour, bottom left corner (away from the card).
 	var export_button := UiKit.button(Texts.EXPORT_BUTTON, UiKit.BACK_COLOR, 0)
 	export_button.name = "ExportButton"
 	export_button.custom_minimum_size.y = 44
-	export_button.add_theme_font_size_override("font_size", 18)
+	export_button.add_theme_font_size_override("font_size", UiKit.TEXT_SMALL)
 	export_button.modulate.a = 0.75  # quiet: a pupil should not take it for a game button
 	export_button.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	export_button.grow_vertical = Control.GROW_DIRECTION_BEGIN

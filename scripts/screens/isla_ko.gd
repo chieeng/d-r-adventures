@@ -72,7 +72,7 @@ func _show_summary() -> void:
 	_clear()
 	var bituin: int = Store.bituin()
 	var profile: Dictionary = Store.current
-	_body.add_child(UiKit.label(Texts.ISLA_KO_BITUIN % bituin, 30, UiKit.TITLE_COLOR))
+	_body.add_child(UiKit.label(Texts.ISLA_KO_BITUIN % bituin, UiKit.TEXT_BIG, UiKit.TITLE_COLOR))
 
 	_body.add_child(UiKit.label(Texts.ISLA_KO_DECORATIONS, UiKit.FONT_SIZE, UiKit.TITLE_COLOR))
 	var grid := GridContainer.new()
@@ -83,7 +83,7 @@ func _show_summary() -> void:
 		var text: String = item.name
 		if not earned:
 			text += "  (" + Texts.ISLA_KO_NEEDS % (item.bituin - bituin) + ")"
-		grid.add_child(UiKit.label(text, 24, UiKit.TEXT_COLOR if earned else UiKit.BACK_COLOR))
+		grid.add_child(UiKit.label(text, UiKit.TEXT_SMALL, UiKit.TEXT_COLOR if earned else UiKit.BACK_COLOR))
 	_body.add_child(grid)
 
 	_body.add_child(UiKit.label(Texts.ISLA_KO_SHIRTS, UiKit.FONT_SIZE, UiKit.TITLE_COLOR))
@@ -102,7 +102,7 @@ func _show_summary() -> void:
 	var stamps: Array = profile.stamps
 	_body.add_child(UiKit.label(Texts.ISLA_KO_STAMPS % stamps.size(), UiKit.FONT_SIZE, UiKit.TITLE_COLOR))
 	if not stamps.is_empty():
-		_body.add_child(UiKit.label(", ".join(PackedStringArray(stamps)), 22, UiKit.TEXT_COLOR, true))
+		_body.add_child(UiKit.label(", ".join(PackedStringArray(stamps)), UiKit.TEXT_SMALL, UiKit.TEXT_COLOR, true))
 
 
 func _show_journal() -> void:
@@ -121,7 +121,7 @@ func _show_journal() -> void:
 	for id in caught:
 		if by_id.has(id):
 			var item: Dictionary = by_id[id]
-			_body.add_child(UiKit.label("%s  (%d)" % [ItemBank.fill(item, item.answer), int(caught[id])], 22, UiKit.TEXT_COLOR, true))
+			_body.add_child(UiKit.label("%s  (%d)" % [ItemBank.fill(item, item.answer), int(caught[id])], UiKit.TEXT_SMALL, UiKit.TEXT_COLOR, true))
 
 
 func _choose_shirt(index: int) -> void:

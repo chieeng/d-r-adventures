@@ -12,7 +12,7 @@ const LAMP_RADIUS := 15.0
 const PIP_RADIUS := 6.0
 const PIP_GAP := 15.0
 const NAME_WIDTH := 96.0
-const LINE_WIDTH := 150.0
+const LINE_WIDTH := 230.0
 const LAMP_OFF := Color(0.32, 0.3, 0.3)
 const LAMP_FILL := Color(1.0, 0.8, 0.3, 0.8)
 const LAMP_ON := Color(1.0, 0.82, 0.15)
@@ -42,7 +42,7 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 4)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(box)
-	_title = UiKit.label(Texts.CONTEST_BOARD, 20, UiKit.TITLE_COLOR)
+	_title = UiKit.label(Texts.CONTEST_BOARD, UiKit.TEXT_SMALL, UiKit.TITLE_COLOR)
 	box.add_child(_title)
 	_rows = Control.new()
 	_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -103,7 +103,7 @@ func _draw_rows() -> void:
 		_rows.draw_arc(centre, LAMP_RADIUS, 0, TAU, 32, LAMP_RING, 2.5, true)
 		x += LAMP_RADIUS + 12
 		var lamp_name: String = Texts.LAMP_NAMES.get(context, context)
-		_rows.draw_string(font, Vector2(x, y + 8), lamp_name, HORIZONTAL_ALIGNMENT_LEFT, NAME_WIDTH, 22, UiKit.TEXT_COLOR)
+		_rows.draw_string(font, Vector2(x, y + 8), lamp_name, HORIZONTAL_ALIGNMENT_LEFT, NAME_WIDTH, UiKit.TEXT_SMALL, UiKit.TEXT_COLOR)
 		x += NAME_WIDTH
 		for pip in ContestLook.pips(row.window):
 			var at := Vector2(x + PIP_RADIUS, y)
@@ -117,5 +117,5 @@ func _draw_rows() -> void:
 			x += PIP_GAP
 		x += 12
 		var colour := UiKit.GO_COLOR if row.passed else UiKit.TEXT_COLOR
-		_rows.draw_string(font, Vector2(x, y + 7), ContestLook.lamp_line(row), HORIZONTAL_ALIGNMENT_LEFT, LINE_WIDTH, 19, colour)
+		_rows.draw_string(font, Vector2(x, y + 7), ContestLook.lamp_line(row), HORIZONTAL_ALIGNMENT_LEFT, LINE_WIDTH, UiKit.TEXT_SMALL, colour)
 		y += ROW_HEIGHT

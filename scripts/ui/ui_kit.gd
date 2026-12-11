@@ -11,7 +11,18 @@ const TITLE_COLOR := Color(0.55, 0.3, 0.12, 1)
 const GO_COLOR := Color(0.2, 0.55, 0.35, 1)
 const BACK_COLOR := Color(0.55, 0.5, 0.45, 1)
 const LOCKED_COLOR := Color(0.72, 0.7, 0.66, 1)
-const FONT_SIZE := 26
+## One text scale for every screen (start, Isla Ko, the hubs, the stations, the pause
+## panel), all in the project font (Andika, made for children learning to read: its
+## "d" and "b" never mirror each other). Nothing a child reads is smaller than TEXT_SMALL.
+const TEXT_SMALL := 22   ## names under icons, the journal, small notes
+const TEXT_BODY := 26    ## talk lines, feedback, buttons
+const TEXT_HINT := 28    ## the hint line over the 3D world
+const TEXT_BIG := 32     ## big buttons (pause panel, Simulan), numbers
+const TEXT_TITLE := 36   ## panel and station titles
+const FONT_SIZE := TEXT_BODY
+## The top row of every game screen: Balik and the title at the left, the coins box and
+## the round pause button at the right all start this far down, so their tops line up.
+const TOP_ROW := 12.0
 
 
 static func panel() -> PanelContainer:
@@ -65,7 +76,7 @@ static func label(text: String, size := FONT_SIZE, color := TEXT_COLOR, wrap := 
 
 
 static func title(text: String) -> Label:
-	return label(text, 34, TITLE_COLOR)
+	return label(text, TEXT_TITLE, TITLE_COLOR)
 
 
 static func button(text: String, color := GO_COLOR, min_width := 220.0) -> Button:

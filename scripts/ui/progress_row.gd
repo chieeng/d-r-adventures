@@ -18,7 +18,7 @@ var _pop := 0.0
 
 
 func _init() -> void:
-	add_theme_font_size_override("font_size", 24)
+	add_theme_font_size_override("font_size", UiKit.TEXT_BODY)
 	add_theme_color_override("font_color", Color.WHITE)
 	add_theme_color_override("font_outline_color", OUTLINE)
 	add_theme_constant_override("outline_size", 6)

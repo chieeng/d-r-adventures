@@ -41,6 +41,10 @@ window/handheld/orientation=4
 
 enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
 
+[gui]
+
+theme/custom_font="res://assets/fonts/Andika-Bold.ttf"
+
 [input_devices]
 
 pointing/emulate_touch_from_mouse=true

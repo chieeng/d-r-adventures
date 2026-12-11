@@ -50,7 +50,7 @@ func _ready() -> void:
 	back.pressed.connect(func() -> void: finished.emit(_pass_message))
 	top.add_child(back)
 	rows.add_child(top)
-	_progress = UiKit.label("", 22)
+	_progress = UiKit.label("", UiKit.TEXT_SMALL)
 	rows.add_child(_progress)
 	_word = RichTextLabel.new()
 	_word.bbcode_enabled = true
@@ -59,13 +59,13 @@ func _ready() -> void:
 	_word.add_theme_font_size_override("normal_font_size", 44)
 	_word.add_theme_color_override("default_color", UiKit.TEXT_COLOR)
 	rows.add_child(_word)
-	_cue = UiKit.label("", 24, UiKit.TITLE_COLOR)
+	_cue = UiKit.label("", UiKit.TEXT_BODY, UiKit.TITLE_COLOR)
 	rows.add_child(_cue)
 	_buttons = HBoxContainer.new()
 	_buttons.add_theme_constant_override("separation", 24)
 	_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	rows.add_child(_buttons)
-	_feedback = UiKit.label("", 24, UiKit.TEXT_COLOR, true)
+	_feedback = UiKit.label("", UiKit.TEXT_BODY, UiKit.TEXT_COLOR, true)
 	_feedback.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rows.add_child(_feedback)
 	_next = UiKit.button(Texts.PRACTICE_NEXT)
