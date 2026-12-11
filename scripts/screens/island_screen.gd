@@ -48,6 +48,7 @@ const TALK_RADIUS := 2.0
 const SIGN_HEIGHT := 2.6  ## above the villager's feet
 const SIGN_HEIGHTS := {"Stall": 3.6}  ## higher than Aling Nena's awning
 const SIGN_SIZE := 1.4
+const PROMPT_OVER_SIGN := 0.3  ## the talk bubble takes the sign's place (a little higher)
 const SIGN_NEXT := Color(1.0, 0.62, 0.1)
 const SIGN_PASSED := Color(1.0, 0.86, 0.25)
 const SIGN_LOCKED := Color(0.55, 0.56, 0.62)
@@ -71,6 +72,7 @@ var _states := {}       ## station id -> NEXT / PASSED / CLOSED / SOON
 var _villagers := {}    ## station id -> person node
 var _signs := {}        ## station id -> sign node
 var _open_spot: TalkSpot
+var _asked: TalkSpot  ## the spot whose talk bubble the child tapped (opens from further away)
 var _leaving := false
 var _message_left := 0.0
 var _time := 0.0
@@ -119,6 +121,7 @@ func _ready() -> void:
 	_hud.jump_pressed.connect(_player.jump)
 	_hud.enable_jump()
 	_hud.talk_panel.answered.connect(_on_answered)
+	_hud.talk_prompt.tapped.connect(open_talk)
 	_start_position()
 	_camera.distance = CLOSE_DISTANCE
 	_camera.target = _player
@@ -140,6 +143,7 @@ func _process(delta: float) -> void:
 		if _message_left <= 0.0:
 			_hud.show_hint("")
 	if _leaving:
+		_hud.talk_prompt.track(_camera, _player.global_position, self, true)
 		return
 	var spot := _nearest_spot()
 	if spot != _open_spot:
@@ -149,6 +153,18 @@ func _process(delta: float) -> void:
 			_greet(spot.talk_id)
 		else:
 			_hud.talk_panel.close()
+	_hud.talk_prompt.track(_camera, _player.global_position, self, _hud.talk_panel.visible)
+
+
+## Opens a villager's (or the raft's) talk from where the child stands (a tap on its
+## talk bubble); it stays open until the child walks out of the bubble's reach.
+func open_talk(spot: TalkSpot) -> void:
+	if _leaving:
+		return
+	_asked = spot
+	_open_spot = spot
+	_hud.talk_panel.open(spot)
+	_greet(spot.talk_id)
 
 
 ## A line in the hint bar at the top (the station's last message, "Tapos na!" ...).
@@ -250,7 +266,9 @@ func _place_villagers() -> void:
 		_villagers[id] = person
 		person.set_meta("block_radius", 0.45)
 		person.set_meta("reach", float(TALK_REACH.get(VILLAGERS[id][1], 1.2)))
-		_add_offer(id, person, float(person.get_meta("reach")))
+		var spot := _add_offer(id, person, float(person.get_meta("reach")))
+		spot.prompt_anchor = person  # the talk bubble floats over the villager's "!"
+		spot.prompt_height = float(SIGN_HEIGHTS.get(VILLAGERS[id][1], SIGN_HEIGHT)) + PROMPT_OVER_SIGN
 		if _states[id] != SOON:
 			_signs[id] = _make_sign(_states[id], person)
 			_signs[id].set_meta("height", float(SIGN_HEIGHTS.get(VILLAGERS[id][1], SIGN_HEIGHT)))
@@ -268,7 +286,7 @@ func _state_of(store: Node, station_id: String) -> String:
 
 
 ## The talk in front of a villager: the offer, "play again", or what to finish first.
-func _add_offer(station_id: String, person: Node3D, reach: float) -> void:
+func _add_offer(station_id: String, person: Node3D, reach: float) -> TalkSpot:
 	var offer: Array = Texts.HUB_OFFERS.get(station_id, [STATION_NAMES.get(station_id, station_id), "", Texts.HUB_OK])
 	var speaker: String = offer[0]
 	var line: String = offer[1]
@@ -288,6 +306,7 @@ func _add_offer(station_id: String, person: Node3D, reach: float) -> void:
 	var front := person.global_position + Vector3(sin(person.rotation.y), 0, cos(person.rotation.y)) * reach
 	var spot := _add_talk(front, station_id, speaker, line, yes, TALK_RADIUS)
 	spot.second_answer = no
+	return spot
 
 
 func _add_talk(at: Variant, talk_id: String, speaker: String, line: String, yes: String,
@@ -439,6 +458,9 @@ func _spin_signs() -> void:
 		var person: Node3D = _villagers[id]
 		board.rotation.y = _time * 1.6
 		board.global_position = person.global_position + Vector3(0, float(board.get_meta("height")) + sin(_time * 2.4) * 0.08, 0)
+		# Near the villager the sign gives way to the talk bubble, in the same place.
+		var asked: TalkSpot = _hud.talk_prompt.spot
+		board.visible = asked == null or asked.talk_id != id
 
 
 ## The gulls circle slowly over the village.
@@ -485,6 +507,10 @@ func _nearest_spot() -> TalkSpot:
 		if distance < spot.radius and distance < best_distance:
 			best = spot
 			best_distance = distance
+	if best == null and _asked:  # the tapped bubble's talk stays while the child is near
+		if _asked.flat_distance(_player.global_position) < _asked.radius + TalkPrompt.REACH:
+			return _asked
+		_asked = null
 	return best
 
 

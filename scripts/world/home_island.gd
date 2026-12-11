@@ -37,6 +37,14 @@ const TREES_FILE := "res://data/home_trees.json"
 const PLANT_REACH := 34.0  ## metres from the camera to a plant cell's middle where it is hidden
 ## The child's turn on arrival: the model faces +z, the camera is to the south.
 const FACING_CAMERA := 0.0
+## The island names on the signpost: big letters on a dark board of their own, so a child
+## can read them from the path (they were small and pale on the grass).
+const SIGN_FONT := 72
+const SIGN_PIXEL := 0.0042
+const SIGN_BOARD := Color(0.3, 0.19, 0.1)
+const SIGN_BOARD_HEIGHT := 0.4
+## The talk bubble takes the place of a place's "!" (a little higher) when the child is near.
+const PROMPT_OVER_SIGN := 0.3
 
 var _open_spot: TalkSpot  ## the spot the child is standing at (talk open or set aside)
 var _focus: Node3D        ## while set, the camera looks at this instead of the child
@@ -45,6 +53,7 @@ var _walk_hint_showing := false
 var _walked := 0.0
 var _last_position := Vector3.ZERO
 var _new_signs := {}  ## talk id -> the "!" floating over that place
+var _asked: TalkSpot  ## the spot whose talk bubble the child tapped (opens from further away)
 var _time := 0.0
 
 @onready var _player: Node3D = $Player
@@ -73,6 +82,10 @@ func _ready() -> void:
 	_hud.jump_pressed.connect(_player.jump)
 	_hud.enable_jump()
 	_hud.talk_panel.answered.connect(_on_answered)
+	_hud.talk_prompt.tapped.connect(open_talk)
+	for spot: TalkSpot in get_tree().get_nodes_in_group("talk_spot"):
+		if is_ancestor_of(spot):  # the bubble shows where the "!" is (or was)
+			spot.prompt_height = NEW_SIGN_HEIGHTS.get(spot.talk_id, NEW_SIGN_HEIGHT) + PROMPT_OVER_SIGN
 	if _is_new_player():
 		_hud.show_hint(HINT_WALK)
 		_walk_hint_showing = true
@@ -109,6 +122,18 @@ func _process(delta: float) -> void:
 			_seen_place(spot.talk_id)
 		else:
 			_hud.talk_panel.close()
+	_hud.talk_prompt.track(_camera, _player.global_position, self,
+			_hud.talk_panel.visible or _news != null or not _hud.joystick.visible)
+
+
+## Opens a place's talk from where the child stands (a tap on its talk bubble); it stays
+## open until the child walks out of the bubble's reach.
+func open_talk(spot: TalkSpot) -> void:
+	_asked = spot
+	_open_spot = spot
+	_hud.talk_panel.open(spot)
+	_greet(spot)
+	_seen_place(spot.talk_id)
 
 
 ## Shows a line in the hint bar (also used by main.gd for screens not built yet).
@@ -153,6 +178,10 @@ func _nearest_spot() -> TalkSpot:
 		if distance < spot.radius and distance < best_distance:
 			best = spot
 			best_distance = distance
+	if best == null and _asked:  # the tapped bubble's talk stays while the child is near
+		if _asked.flat_distance(_player.global_position) < _asked.radius + TalkPrompt.REACH:
+			return _asked
+		_asked = null
 	return best
 
 
@@ -395,14 +424,27 @@ func _add_board(post: Node3D, index: int, island_name: String, won: bool) -> voi
 	var side := signf(at.x)
 	var label := Label3D.new()
 	label.text = island_name
-	label.font_size = 40
-	label.pixel_size = 0.004
-	label.outline_size = 8
+	label.font_size = SIGN_FONT
+	label.pixel_size = SIGN_PIXEL
+	label.outline_size = 14
 	label.modulate = Color(1, 0.97, 0.88)
-	label.outline_modulate = Color(0.25, 0.15, 0.08)
-	label.position = at
+	label.outline_modulate = Color(0.12, 0.07, 0.03)
+	label.position = at + Vector3(0, 0, 0.05)
+	label.name = "Name%d" % index
 	label.set_meta("progress", island_name)
 	post.add_child(label)
+	var width := sign_width(island_name)
+	var board := MeshInstance3D.new()  # the dark board behind the letters
+	var box := BoxMesh.new()
+	box.size = Vector3(width, SIGN_BOARD_HEIGHT, 0.05)
+	board.mesh = box
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = SIGN_BOARD
+	board.material_override = wood
+	board.position = at + Vector3(0, 0, 0.01)
+	board.name = "Board%d" % index
+	board.set_meta("progress", island_name)
+	post.add_child(board)
 	var lamp := MeshInstance3D.new()
 	var ball := SphereMesh.new()
 	ball.radial_segments = 12
@@ -423,13 +465,22 @@ func _add_board(post: Node3D, index: int, island_name: String, won: bool) -> voi
 	if won:  # not by colour alone: a star on the board's end as well
 		var star := MeshInstance3D.new()
 		star.mesh = IslandScreen._star_mesh(0.13, 0.06, 0.04)
-		star.position = Vector3(side * 0.98, at.y, 0.16)
+		star.position = Vector3(at.x + side * (width / 2.0 + 0.12), at.y, 0.16)
 		var gold := StandardMaterial3D.new()
 		gold.albedo_color = IslandScreen.SIGN_PASSED
 		gold.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		star.material_override = gold
 		star.set_meta("progress", island_name)
 		post.add_child(star)
+
+
+## How wide an island's board on the signpost is: its name in the sign's letters, plus room.
+static func sign_width(island_name: String) -> float:
+	var font: Font = ThemeDB.fallback_font
+	var custom := String(ProjectSettings.get_setting("gui/theme/custom_font", ""))
+	if not custom.is_empty() and ResourceLoader.exists(custom):
+		font = load(custom)
+	return font.get_string_size(island_name, HORIZONTAL_ALIGNMENT_LEFT, -1, SIGN_FONT).x * SIGN_PIXEL + 0.24
 
 
 ## True when the island's lantern on the signpost is lit (for the tests).
@@ -484,6 +535,9 @@ func _spin_new_signs() -> void:
 		var mark: Node3D = _new_signs[id]
 		mark.rotation.y = _time * 1.6
 		mark.global_position = mark.get_meta("base") + Vector3(0, sin(_time * 2.4) * 0.08, 0)
+		# Near the place the "!" gives way to the talk bubble, in the same place.
+		var asked: TalkSpot = _hud.talk_prompt.spot
+		mark.visible = asked == null or asked.talk_id != id
 
 
 ## The child has come to a place: its "!" pops away and is remembered in the profile.

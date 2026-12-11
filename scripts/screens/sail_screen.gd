@@ -211,7 +211,7 @@ func _update_name_tags() -> void:
 		var point := tag.global_position
 		var screen := _camera.unproject_position(point)
 		var free := not _camera.is_position_behind(point) and Rect2(Vector2.ZERO, view).grow(-30).has_point(screen) \
-			and screen.y > hint.offset_bottom + 24 \
+			and not Rect2(screen - NAME_GAP / 2.0, NAME_GAP).intersects(hint.get_global_rect().grow(8)) \
 			and not Rect2(screen - NAME_GAP / 2.0, NAME_GAP).intersects(_hud.stats.content_rect())  # never over the coins and lamps
 		for other in shown:
 			if absf(other.x - screen.x) < NAME_GAP.x and absf(other.y - screen.y) < NAME_GAP.y:
@@ -275,7 +275,7 @@ func tag_no_go() -> Array[Rect2]:
 	return [
 		_hud.joystick.get_global_rect().grow(12),
 		_hud.stats.content_rect().grow(8),
-		Rect2(0, 0, _tags.size.x, hint.offset_bottom + 8),
+		hint.get_global_rect().grow(8),  # the hint line sits left of the HUD box now
 	]
 
 
@@ -331,19 +331,29 @@ func _setup_hint_line() -> void:
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	hint.anchor_left = 0.0
 	hint.anchor_right = 0.0
+	_hud.hint_follows_stats = false  # the sea fits its hint line itself (_fit_hint_line)
 
 
-## One line across the top when the hint fits, else two lines left of the HUD box.
+## One line left of the HUD box (it sits in the top row beside the pause button); a hint
+## too long for that goes across the whole width (two lines at most) just under the top
+## row, so the islands' names near the horizon stay readable.
 func _fit_hint_line() -> void:
 	var hint: Label = _hud.get_node("Hint")
 	var view_width := _hud.get_viewport().get_visible_rect().size.x
 	var font := hint.get_theme_font("font")
-	var width := SeaLayout.hint_width(font, _hint, view_width)
+	# Left of the coins box, which now sits up in the top row beside the pause button.
+	var width := minf(SeaLayout.hint_width(font, _hint, view_width),
+			_hud.stats.content_rect().position.x - SeaLayout.HINT_SIDE - 12.0)
 	var lines := SeaLayout.hint_lines(font, _hint, width)
+	var top := 16.0
+	if lines > 1:  # too long for one line beside the box: the whole width, under the top row
+		width = view_width - SeaLayout.HINT_SIDE * 2
+		lines = SeaLayout.hint_lines(font, _hint, width)
+		top = _hud.stats.content_rect().end.y + 8.0
 	hint.offset_left = SeaLayout.HINT_SIDE
 	hint.offset_right = SeaLayout.HINT_SIDE + width
-	hint.offset_top = 16
-	hint.offset_bottom = 16 + font.get_height(SeaLayout.HINT_FONT_SIZE) * clampi(lines, 1, 2) + 4
+	hint.offset_top = top
+	hint.offset_bottom = top + font.get_height(SeaLayout.HINT_FONT_SIZE) * clampi(lines, 1, 2) + 4
 
 
 ## "open", "locked" or "planned" for a dock's island.
