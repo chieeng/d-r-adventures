@@ -37,6 +37,7 @@ const TAG_INSET_TOP := 96.0  ## just under the hint line; the HUD box is kept cl
 const NAME_GAP := Vector2(260, 56)  ## floating names closer than this on screen would cover each other
 const TAG_OPEN := Color(0.2, 0.55, 0.35, 0.92)
 const TAG_CLOSED := Color(0.45, 0.43, 0.4, 0.85)
+const TAG_LOCK_ROOM := 30.0  ## room for the padlock before a locked island's name
 
 var start_area := ""  ## island the vessel starts next to ("" = home)
 
@@ -49,6 +50,7 @@ var _open_spot: TalkSpot
 var _speed := Boat.RAFT_SPEED
 var _has_boat := false
 var _islands: Array[Dictionary] = []  ## {name, centre, talk_id}
+var _path: Array[Dictionary] = []  ## the learning path in order, built and planned (IslandLock.path)
 var _tags: Control  ## draws the edge name tags
 var _rings: Array[Node3D] = []
 var _ring_time := 0.0
@@ -98,7 +100,7 @@ func _process(delta: float) -> void:  # every drawn frame, so the camera follows
 		var target := SeaLayout.keep_inside(wanted, _has_boat)
 		_at_buoys = not target.is_equal_approx(wanted)
 		if _at_buoys:
-			_buoy_line = SeaLayout.buoy_line(wanted, _has_boat)
+			_buoy_line = _lock_line_north(wanted, SeaLayout.buoy_line(wanted, _has_boat))
 		if not target.is_equal_approx(_vessel.position + _velocity * delta):
 			_velocity = (target - _vessel.position) / delta  # stopped by the buoys or an island
 		_vessel.position = Vector3(target.x, _vessel.position.y, target.z)
@@ -186,7 +188,11 @@ func _draw_edge_tags() -> void:
 		var box: Rect2 = tag.box
 		var colour: Color = tag.colour
 		_tags.draw_rect(box, colour)
-		_tags.draw_string(font, Vector2(box.position.x + 14, box.get_center().y + 8), tag.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
+		var text_x := box.position.x + 14
+		if tag.locked:  # a padlock before the name: closed, not only grey
+			_tags.draw_texture_rect(IslandLock.icon(), Rect2(text_x - 4, box.get_center().y - 15, 30, 30), false)
+			text_x += TAG_LOCK_ROOM
+		_tags.draw_string(font, Vector2(text_x, box.get_center().y + 8), tag.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
 		var forward: Vector2 = tag.forward
 		var side := Vector2(-forward.y, forward.x)
 		var tip := SeaLayout.arrow_tip(box, forward)
@@ -231,8 +237,8 @@ func edge_tags() -> Array[Dictionary]:
 	var boxes: Array[Rect2] = []
 	var sideways: Array[bool] = []  ## true for a tag on the top or bottom edge
 	for island in _islands:
-		if String(island.talk_id).begins_with("planned"):
-			continue  # islands not built yet get no edge tag, so the edge stays readable
+		if String(island.talk_id).begins_with("planned") and _path_index(island.talk_id) != IslandLock.first_locked(Store.current, _path):
+			continue  # only the next locked island of those not built yet, so the edge stays readable
 		var centre_3d: Vector3 = island.centre
 		var offset := Vector2(centre_3d.x - _vessel.position.x, centre_3d.z - _vessel.position.z)
 		var point := centre_3d + Vector3(0, 2, 0)
@@ -252,11 +258,15 @@ func edge_tags() -> Array[Dictionary]:
 		var at := middle + direction * fit
 		var text: String = island.name
 		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22)
+		var locked := _island_state(island.talk_id) != "open"
+		if locked:
+			text_size.x += TAG_LOCK_ROOM
 		boxes.append(Rect2(at - Vector2(text_size.x / 2 + 14, 20), Vector2(text_size.x + 28, 40)))
 		tags.append({
 			"text": text,
-			"colour": TAG_OPEN if _island_state(island.talk_id) == "open" else TAG_CLOSED,
+			"colour": TAG_CLOSED if locked else TAG_OPEN,
 			"forward": direction.normalized(),
+			"locked": locked,
 		})
 	var forwards: Array[Vector2] = []
 	for tag in tags:
@@ -297,7 +307,7 @@ func _check_docks() -> void:
 			_set_hint(_buoy_line)
 		elif _near_an_island():
 			_set_hint(Texts.SAIL_FIND_DOCK)
-		elif _hint != Texts.SAIL_BUOYS and _hint != Texts.SAIL_SEA_END:
+		elif _hint != Texts.SAIL_BUOYS and _hint != Texts.SAIL_SEA_END and _hint != _buoy_line:  # a buoy line stays
 			_set_hint(Texts.SAIL_HINT)
 	if nearest == _open_spot:
 		return
@@ -305,14 +315,10 @@ func _check_docks() -> void:
 	_hud.talk_panel.close()
 	if nearest == null:
 		return
-	var state := _island_state(nearest.talk_id)
-	match state:
-		"open":
-			_hud.talk_panel.open(nearest)
-		"planned":
-			_set_hint(Texts.SAIL_NO_DOCK)
-		"locked":
-			_set_hint(Texts.SAIL_LOCKED)
+	if _island_state(nearest.talk_id) == "open":
+		_hud.talk_panel.open(nearest)
+	else:  # locked, or not built yet: say what to finish first
+		_set_hint(IslandLock.locked_line(Store.current, _path, _path_index(nearest.talk_id)))
 
 
 func _set_hint(text: String) -> void:
@@ -365,6 +371,27 @@ func _island_state(talk_id: String) -> String:
 	return "open" if Store.is_area_open(talk_id) else "locked"
 
 
+## Where a dock's island is in the learning path (-1 for home).
+func _path_index(talk_id: String) -> int:
+	for i in _path.size():
+		if _path[i].id == talk_id:
+			return i
+	return -1
+
+
+## At the north edge of the sailing area: if the next island beyond it is locked, say
+## what to finish first instead of `line` (the boat, or the end of the sea).
+func _lock_line_north(wanted: Vector3, line: String) -> String:
+	var box := SeaLayout.area(_has_boat)
+	if wanted.z >= box.position.y:
+		return line
+	for i in mini(_path.size(), SeaLayout.PATH_POSITIONS.size()):
+		if SeaLayout.PATH_POSITIONS[i].z < box.position.y:  # the first island beyond this edge
+			var locked := IslandLock.locked_line(Store.current, _path, i)
+			return line if locked.is_empty() else locked
+	return line
+
+
 func _near_an_island() -> bool:
 	for island in _islands:
 		var centre: Vector3 = island.centre
@@ -412,6 +439,7 @@ func _build_world() -> void:
 	sea.position = Vector3(0, -0.1, -150)
 	add_child(sea)
 
+	_path = IslandLock.path(Store.areas, PLANNED_NAMES)
 	_add_island(SeaLayout.HOME_POSITION, Texts.HOME_NAME, "")
 	var index := 0
 	for a: Dictionary in Store.areas:
@@ -462,6 +490,18 @@ func _add_island(centre: Vector3, island_name: String, talk_id: String) -> void:
 	tag.pixel_size = 0.0008
 	tag.position = centre + Vector3(0, 5, 0)
 	add_child(tag)
+	if _island_state(talk_id) != "open":  # a padlock over a locked island's name
+		tag.modulate = Color(0.82, 0.82, 0.82)
+		var lock := Sprite3D.new()
+		lock.name = "Lock"
+		lock.texture = IslandLock.icon()
+		lock.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lock.no_depth_test = true
+		lock.fixed_size = true
+		lock.pixel_size = tag.pixel_size
+		lock.offset = Vector2(0, 80)  # above the name, in pixels
+		lock.render_priority = 1
+		tag.add_child(lock)
 	_islands.append({"name": island_name, "centre": centre, "talk_id": talk_id, "tag": tag})
 	var spot := TalkSpot.new()
 	spot.talk_id = talk_id
@@ -477,6 +517,13 @@ func _add_island(centre: Vector3, island_name: String, talk_id: String) -> void:
 	dock.rotation_degrees.y = -90  # the model runs along +x; turn it to run south
 	dock.position = SeaLayout.dock_position(centre) - Vector3(0, 0, 8.5)
 	add_child(dock)
+	# Where the dock stops short of the beach, a second piece behind it carries it onto the sand.
+	var back := SeaLayout.dock_back(talk_id, dock.position.z - centre.z)
+	if back > 0.0:
+		var to_shore: Node3D = DOCK_SCENE.instantiate()
+		to_shore.rotation_degrees.y = -90
+		to_shore.position = dock.position - Vector3(0, 0.03, back)  # a hair lower: no flicker where they overlap
+		add_child(to_shore)
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.rings = 48

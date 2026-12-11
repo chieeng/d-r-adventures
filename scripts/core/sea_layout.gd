@@ -13,6 +13,12 @@ extends RefCounted
 const ISLAND_RADIUS := 12.5  ## island_home.glb is about 39 wide; 0.6 of its half plus a beach
 const DOCK_REACH := 6.0      ## how near the yellow ring the docking question opens
 const DOCK_OUT := 9.0        ## the ring sits this far south of the beach, at the dock's end
+## How far south of its centre each island's sand reaches on the sea, under the dock (the
+## grounds differ in size). The dock is made long enough to run ON_SAND onto it.
+const SHORE := {"": 10.75, "din_rin": 9.25, "daw_raw": 12.25}
+const PLAIN_SHORE := 8.5  ## islands still to come (island_home.glb)
+const ON_SAND := 1.0
+const PLANK_STEP := 0.89  ## dock.glb's plank spacing, so a second piece lines up with the first
 ## Island positions, home first, then the learning path, then planned islands.
 const HOME_POSITION := Vector3(0, 0, 0)
 const PATH_POSITIONS: Array[Vector3] = [
@@ -41,6 +47,13 @@ static func area(has_boat: bool) -> Rect2:
 ## Where an island's dock ring (and its docking question) is.
 static func dock_position(centre: Vector3) -> Vector3:
 	return centre + Vector3(0, 0, ISLAND_RADIUS + DOCK_OUT)
+
+
+## How far further in a second piece of dock goes so the dock reaches the island's sand.
+## `start` is how far south of the centre the dock begins; 0 when it already reaches.
+static func dock_back(area_id: String, start: float) -> float:
+	var gap := start - (float(SHORE.get(area_id, PLAIN_SHORE)) - ON_SAND)
+	return maxf(0.0, ceilf(gap / PLANK_STEP) * PLANK_STEP)
 
 
 ## Where the vessel starts at the home island: just outside its dock ring, so the
