@@ -1,24 +1,33 @@
 class_name HudStats
 extends Control
 ## Top-right HUD box (REQ-115, REQ-108): coins, lifetime bituin and today's bituin against
-## the daily goal, each as a picture with its number (a coin, a star, a sun for "today"),
-## and one contest lamp per context of the island being worked on. A lamp fills with the
-## counted correct answers (of 12 needed) and lights, with a check mark, when passed.
+## the daily goal, each as a picture with its number and its name under it (Barya, Bituin,
+## Ngayon), and one contest lamp per context of the island being worked on, all on a dark
+## rounded backing. A lamp's gold ring grows with the counted correct answers (of 12
+## needed, the count inside) and the lamp lights, with a check mark, when passed.
+## Tapping a picture or a lamp shows (and reads aloud) what it means for a few seconds.
 ## Reads the Store autoload and refreshes itself when rewards or the profile change; a new
 ## reward counts up with a little pop once the flying coin (Juice.fly_rewards) arrives.
 
-const LAMP_RADIUS := 16.0
-const LAMP_GAP := 96.0
-const LAMP_OFF := Color(0.25, 0.25, 0.3, 0.75)
-const LAMP_FILL := Color(1.0, 0.85, 0.35, 0.55)
+const LAMP_RADIUS := 22.0
+const LAMP_GAP := 110.0
+const LAMP_OFF := Color(0.18, 0.2, 0.26, 0.9)
+const LAMP_FILL := Color(1.0, 0.8, 0.2)       ## the ring that grows round a lamp as it fills
 const LAMP_ON := Color(1.0, 0.85, 0.2, 1.0)
-const NUMBER_SIZE := 30
-const ICON_RADIUS := 15.0
-const ROW_Y := 20.0          ## centre line of the coin / star / today row
-const LAMP_Y := 76.0
+const NUMBER_SIZE := UiKit.TEXT_BIG
+const NAME_SIZE := UiKit.TEXT_SMALL
+const ICON_RADIUS := 16.0
+const ROW_Y := 26.0          ## centre line of the coin / star / today row
+const NAME_Y := 66.0         ## baseline of "Barya", "Bituin", "Ngayon" under the row
+const LAMP_Y := 112.0
+const LAMP_NAME_Y := 164.0   ## baseline of "Patinig", "Katinig", "W at Y"
 const OUTLINE := Color(0.1, 0.2, 0.3)
+## The rounded backing behind the numbers and lamps, so they read on sand, grass and sea.
+const BACKING := Color(0.05, 0.15, 0.25, 0.6)
+const BACKING_PAD := 14.0
 const COUNT_DELAY := 0.45    ## the flying reward takes this long to reach the box
 const COUNT_TIME := 0.4
+const TIP_TIME := 4.0        ## a tapped picture's explanation shows this long
 const KINDS := ["coin", "star", "today"]
 ## Room at the right for the round pause button (PauseMenu) at the top right corner.
 const PAUSE_ROOM := 104.0
@@ -30,20 +39,35 @@ var _target := {"coin": 0, "star": 0, "today": 0}
 var _pop := {"coin": 0.0, "star": 0.0, "today": 0.0}     ## 0..1 extra size while popping
 var _lamps: Dictionary = {}
 var _first := true
+var _tip: PanelContainer   ## the explanation under the box after a tap
+var _tip_label: Label
+var _tip_left := 0.0
+var _tip_for := ""         ## what the tip explains: a kind or a context
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	offset_left = -620 - PAUSE_ROOM
 	offset_right = -16 - PAUSE_ROOM
-	offset_top = 64
-	offset_bottom = 170
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	offset_top = UiKit.TOP_ROW  # level with the pause button and Balik
+	offset_bottom = UiKit.TOP_ROW + LAMP_NAME_Y + BACKING_PAD
+	SafeArea.keep_inside(self)
+	# Taps on the pictures show what they mean; the rest of the wide box lets touches
+	# through to the world (see _has_point).
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_add_tip()
 	var store := get_node_or_null("/root/Store")
 	if store:
 		store.rewards_changed.connect(func(_c: int, _b: int) -> void: refresh())
 		store.profile_changed.connect(refresh)
 	refresh()
+
+
+func _process(delta: float) -> void:
+	if _tip_left > 0.0:
+		_tip_left -= delta
+		if _tip_left <= 0.0:
+			hide_tip()
 
 
 func refresh() -> void:
@@ -100,32 +124,161 @@ func _text(kind: String) -> String:
 	return "%d/%d" % [n, Trainer.DAILY_GOAL] if kind == "today" else str(n)
 
 
-## The screen area actually drawn on (icons, numbers, lamps and their names), so other
-## things (the sea name tags) only keep clear of that, not of the whole wide box.
+## The screen area actually drawn on (the rounded backing with the icons, numbers, lamps
+## and their names), so other things (the sea name tags, the pause button) only keep
+## clear of that, not of the whole wide box.
 func content_rect() -> Rect2:
-	var left: float = _layout()["coin"].x - ICON_RADIUS - 6.0
+	var local := backing_rect()
+	return Rect2(get_global_transform() * local.position, local.size)
+
+
+## The rounded backing, in the box's own coordinates.
+func backing_rect() -> Rect2:
+	var places := _layout()
+	var left: float = places["coin"].x - ICON_RADIUS
+	left = minf(left, _name_left("coin"))
 	if not _lamps.is_empty():
-		left = minf(left, size.x - LAMP_RADIUS - 8 - LAMP_GAP * (_lamps.size() - 1) - LAMP_GAP / 2.0)
-	var top_left := get_global_rect().position + Vector2(left, 0)
-	return Rect2(top_left, Vector2(get_global_rect().end.x - top_left.x, size.y))
+		left = minf(left, _lamp_centre(_lamps.size() - 1).x - LAMP_GAP / 2.0)
+	left -= BACKING_PAD
+	var bottom := (LAMP_NAME_Y if not _lamps.is_empty() else NAME_Y) + BACKING_PAD
+	return Rect2(left, 0, size.x - left, bottom)
 
 
 ## Icon centres, right to left: today at the right edge, then the bituin, then the coins.
+## Each picture and its number make a group as wide as its name underneath, at least.
 func _layout() -> Dictionary:
 	var font := get_theme_default_font()
 	var at := {}
-	var x := size.x - 8.0
+	var x := size.x - BACKING_PAD
 	for i in range(KINDS.size() - 1, -1, -1):
 		var kind: String = KINDS[i]
 		var width := font.get_string_size(_text(kind), HORIZONTAL_ALIGNMENT_LEFT, -1, NUMBER_SIZE).x
-		x -= width + 8.0 + ICON_RADIUS
-		at[kind] = Vector2(x, ROW_Y)
-		x -= ICON_RADIUS + 22.0
+		var group := maxf(ICON_RADIUS * 2.0 + 8.0 + width, _name_width(kind))
+		at[kind] = Vector2(x - group + ICON_RADIUS + (group - (ICON_RADIUS * 2.0 + 8.0 + width)) / 2.0, ROW_Y)
+		x -= group + 26.0
 	return at
+
+
+func _name_width(kind: String) -> float:
+	return get_theme_default_font().get_string_size(Texts.HUD_NAMES[kind], HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x
+
+
+## Where a kind's name starts: centred under its picture and number.
+func _name_left(kind: String) -> float:
+	var font := get_theme_default_font()
+	var centre: Vector2 = _layout()[kind]
+	var width := font.get_string_size(_text(kind), HORIZONTAL_ALIGNMENT_LEFT, -1, NUMBER_SIZE).x
+	var middle := centre.x - ICON_RADIUS + (ICON_RADIUS * 2.0 + 8.0 + width) / 2.0
+	return middle - _name_width(kind) / 2.0
+
+
+## The centre of lamp `index`, counted from the right.
+func _lamp_centre(index: int) -> Vector2:
+	return Vector2(size.x - BACKING_PAD - LAMP_GAP / 2.0 - index * LAMP_GAP, LAMP_Y)
+
+
+## Lamp contexts left to right, as drawn.
+func lamp_order() -> Array:
+	return _lamps.keys()
+
+
+## The lamp of `context`'s centre on the screen (for the tests).
+func lamp_global(context: String) -> Vector2:
+	var keys := _lamps.keys()
+	var index := keys.size() - 1 - keys.find(context)
+	return get_global_transform() * _lamp_centre(index)
+
+
+## Touches only land on the backing; the rest of the wide box lets them through.
+func _has_point(point: Vector2) -> bool:
+	return visible and backing_rect().has_point(point)
+
+
+func _gui_input(event: InputEvent) -> void:
+	var press := event as InputEventMouseButton
+	if press == null or not press.pressed or press.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var what := thing_at(press.position)
+	if not what.is_empty():
+		tap(what)
+	accept_event()
+
+
+## What is under a point of the box: "coin", "star", "today", a lamp's context, or "".
+func thing_at(point: Vector2) -> String:
+	var keys := _lamps.keys()
+	for i in keys.size():
+		if point.distance_to(_lamp_centre(keys.size() - 1 - i)) <= LAMP_GAP / 2.0 and point.y > NAME_Y + 6.0:
+			return keys[i]
+	if point.y > NAME_Y + 6.0:
+		return ""
+	var best := ""
+	var best_distance := INF
+	var places := _layout()
+	for kind: String in KINDS:
+		var d := absf(point.x - (_name_left(kind) + _name_width(kind) / 2.0))
+		if d < best_distance:
+			best = kind
+			best_distance = d
+	return best
+
+
+## Shows what a picture or lamp means under the box, and reads it aloud when the
+## phone has a Filipino voice. The same picture again hides it.
+func tap(what: String) -> void:
+	Sfx.play(self, "tap")
+	if _tip.visible and _tip_for == what:
+		hide_tip()
+		return
+	_tip_for = what
+	_tip_label.text = tip_text(what)
+	_tip.visible = true
+	_tip.size = Vector2.ZERO
+	_tip.reset_size()
+	var back := backing_rect()
+	_tip.position = Vector2(size.x - _tip.size.x, back.end.y + 8.0)
+	_tip_left = TIP_TIME
+	Speech.say(_tip_label.text)
+
+
+func hide_tip() -> void:
+	_tip.visible = false
+	_tip_left = 0.0
+	_tip_for = ""
+
+
+## The explanation shown in the tip, or "" when nothing is open.
+func tip_shown() -> String:
+	return _tip_label.text if _tip.visible else ""
+
+
+func tip_text(what: String) -> String:
+	if Texts.HUD_TIPS.has(what):
+		return Texts.HUD_TIPS[what]
+	var lamp: Dictionary = _lamps.get(what, {})
+	var lamp_name: String = Texts.LAMP_NAMES.get(what, what)
+	if lamp.get("passed", false):
+		return Texts.HUD_LAMP_TIP_LIT % lamp_name
+	return Texts.HUD_LAMP_TIP % [lamp_name, mini(int(lamp.get("correct", 0)), int(lamp.get("needed", 12))), int(lamp.get("needed", 12))]
+
+
+func _add_tip() -> void:
+	_tip = UiKit.panel()
+	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tip.visible = false
+	_tip_label = UiKit.label("", UiKit.TEXT_BODY, UiKit.TEXT_COLOR)
+	_tip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip_label.custom_minimum_size.x = 440
+	_tip.add_child(_tip_label)
+	add_child(_tip)
 
 
 func _draw() -> void:
 	var font := get_theme_default_font()
+	var back := StyleBoxFlat.new()
+	back.bg_color = BACKING
+	back.set_corner_radius_all(22)
+	draw_style_box(back, backing_rect())
 	var places := _layout()
 	for kind: String in KINDS:
 		var centre: Vector2 = places[kind]
@@ -135,26 +288,44 @@ func _draw() -> void:
 		var at := centre + Vector2(ICON_RADIUS + 8.0, size_now * 0.36)
 		draw_string_outline(font, at, _text(kind), HORIZONTAL_ALIGNMENT_LEFT, -1, size_now, 8, OUTLINE)
 		draw_string(font, at, _text(kind), HORIZONTAL_ALIGNMENT_LEFT, -1, size_now, Color.WHITE)
-	var x := size.x - LAMP_RADIUS - 8
+		var label_at := Vector2(_name_left(kind), NAME_Y)
+		draw_string_outline(font, label_at, Texts.HUD_NAMES[kind], HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE, 6, OUTLINE)
+		draw_string(font, label_at, Texts.HUD_NAMES[kind], HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE, Color(1, 0.95, 0.8))
+	if not _lamps.is_empty():  # a thin line between the numbers and the lamps
+		draw_line(Vector2(backing_rect().position.x + 16, NAME_Y + 12), Vector2(size.x - 16, NAME_Y + 12), Color(1, 1, 1, 0.2), 2.0)
 	var keys := _lamps.keys()
-	keys.reverse()
-	for context: String in keys:
+	for i in keys.size():
+		var context: String = keys[i]
 		var lamp: Dictionary = _lamps[context]
-		var centre := Vector2(x, LAMP_Y)
-		draw_circle(centre, LAMP_RADIUS, LAMP_OFF)
-		if lamp.passed:
-			draw_circle(centre, LAMP_RADIUS, LAMP_ON)
-			# A check mark too, so a lit lamp does not rely on colour alone.
-			draw_polyline(PackedVector2Array([centre + Vector2(-7, 0), centre + Vector2(-2, 6), centre + Vector2(8, -6)]),
-					OUTLINE, 4.0, true)
-		elif lamp.correct > 0:
-			draw_circle(centre, LAMP_RADIUS * minf(float(lamp.correct) / lamp.needed, 1.0), LAMP_FILL)
-		draw_arc(centre, LAMP_RADIUS, 0, TAU, 32, Color.WHITE, 2.0, true)
+		var centre := _lamp_centre(keys.size() - 1 - i)
+		draw_lamp(self, centre, LAMP_RADIUS, int(lamp.correct), int(lamp.needed), bool(lamp.passed))
 		var lamp_name: String = Texts.LAMP_NAMES.get(context, context)
-		var width := font.get_string_size(lamp_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		draw_string_outline(font, centre + Vector2(-width / 2, 40), lamp_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, OUTLINE)
-		draw_string(font, centre + Vector2(-width / 2, 40), lamp_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
-		x -= LAMP_GAP
+		var width := font.get_string_size(lamp_name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE).x
+		var at := Vector2(centre.x - width / 2, LAMP_NAME_Y)
+		draw_string_outline(font, at, lamp_name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE, 6, OUTLINE)
+		draw_string(font, at, lamp_name, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE, Color.WHITE)
+
+
+## One context lamp: dark until the first right answers, then a gold ring grows round it
+## (correct of needed); once passed it is solid gold with a check mark, so done and not
+## done differ by shape as well as colour. The count shows inside while it fills.
+static func draw_lamp(canvas: CanvasItem, centre: Vector2, radius: float, correct: int, needed: int, passed: bool) -> void:
+	canvas.draw_circle(centre, radius + 3.0, OUTLINE)
+	if passed:
+		canvas.draw_circle(centre, radius + 6.0, Color(LAMP_ON, 0.3))  # a glow round a lit lamp
+		canvas.draw_circle(centre, radius, LAMP_ON)
+		canvas.draw_polyline(PackedVector2Array([centre + Vector2(-10, 0), centre + Vector2(-3, 8), centre + Vector2(11, -8)]),
+				OUTLINE, 5.0, true)
+		return
+	canvas.draw_circle(centre, radius, LAMP_OFF)
+	canvas.draw_arc(centre, radius - 3.0, 0, TAU, 40, Color(1, 1, 1, 0.25), 4.0, true)
+	var fill := clampf(float(correct) / maxf(float(needed), 1.0), 0.0, 1.0)
+	if fill > 0.0:
+		canvas.draw_arc(centre, radius - 3.0, -PI / 2, -PI / 2 + TAU * fill, 40, LAMP_FILL, 6.0, true)
+	var font: Font = ThemeDB.fallback_font  # the project font (Andika) once it is set
+	var text := str(mini(correct, needed))
+	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+	canvas.draw_string(font, centre + Vector2(-width / 2.0, 7), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 
 
 ## Draws a coin, a star or the sun ("today") on any CanvasItem.
