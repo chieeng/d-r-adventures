@@ -35,6 +35,8 @@ const NEW_SIGN_HEIGHTS := {"hut": 4.6}  ## over the hut's roof
 const FAR_RANGE := preload("res://assets/models/far_range.glb")
 const TREES_FILE := "res://data/home_trees.json"
 const PLANT_REACH := 34.0  ## metres from the camera to a plant cell's middle where it is hidden
+## The child's turn on arrival: the model faces +z, the camera is to the south.
+const FACING_CAMERA := 0.0
 
 var _open_spot: TalkSpot  ## the spot the child is standing at (talk open or set aside)
 var _focus: Node3D        ## while set, the camera looks at this instead of the child
@@ -75,13 +77,17 @@ func _ready() -> void:
 		_hud.show_hint(HINT_WALK)
 		_walk_hint_showing = true
 	_last_position = _player.global_position
-	_player.rotation.y = PI  # starts facing north, into the island, the camera behind
+	_player.rotation.y = PI  # north, into the island: the camera goes behind this way
 	_camera.target = _player
 	for node in _player.obstacles:  # trees, the hut, decorations: the camera never looks through them
 		_camera.add_occluder(node, float(node.get_meta("block_radius")))
 	for person in get_node("People").get_children():
 		_camera.add_occluder(person as Node3D, 0.45)
 	_camera.snap_behind()
+	# On arrival (Continue, or back from the sea) the child turns round to greet the
+	# learner: its face is on the screen. The camera stays put, and the child turns to
+	# walk the moment the joystick moves.
+	_player.rotation.y = FACING_CAMERA
 
 
 func _process(delta: float) -> void:
