@@ -18,6 +18,12 @@ const ICONS := {
 	},
 }
 const SIZE := Vector2(250, 150)
+## The sound each move's button plays when tapped (Sfx; the right/wrong sound follows).
+const SOUNDS := {
+	"ROLYO": "rolyo", "DAGIT": "dagit",   # Texts.MOVES fishing
+	"RAGASA": "ragasa", "DAPA": "dapa",   # Texts.MOVES running
+	"SARIWA": "sariwa", "IBALIK": "ibalik",  # Texts.PRACTICE_KEEP / PRACTICE_THROW (Palengke)
+}
 
 
 ## The button for a game's move that gives `form` (word from Texts.MOVES).
@@ -41,6 +47,8 @@ static func make(text: String, icon: Texture2D, color: Color) -> Button:
 	b.add_theme_color_override("font_outline_color", INK)
 	b.add_theme_constant_override("outline_size", 10)
 	paint(b, color)
+	var sound: String = SOUNDS.get(text, "tap")
+	b.pressed.connect(func() -> void: Sfx.play(b, sound, 0.03))
 	return b
 
 

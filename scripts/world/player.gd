@@ -30,6 +30,11 @@ const TURN_RATE := 12.0
 const JUMP_SPEED := 4.6
 const GRAVITY := 13.0
 const JUMP_ANIMATION_LENGTH := 0.625  ## "jump" is 15 frames at 24 fps (make_characters.py)
+## Footsteps per second at animation speed 1: "walk" is 1 s for two steps, "run" 0.67 s
+## for two (make_characters.py), so the sound lands with the feet.
+const WALK_STEPS := 2.0
+const RUN_STEPS := 3.0
+const STEP_START := 0.7  ## the first step comes soon after the child starts moving
 
 var joystick_direction := Vector2.ZERO  ## set by the joystick; y points down the screen
 var camera: Camera3D
@@ -39,6 +44,8 @@ var _velocity := Vector3.ZERO  ## flat (x, z) speed now, metres per second
 var _airborne := false
 var _vertical_speed := 0.0
 var _jump_queued := false
+var _step_phase := STEP_START  ## 0..1 to the next footstep
+var _steps := 0  ## footsteps taken, so left and right sound a little different
 
 @onready var _body: Node3D = $Body
 
@@ -92,6 +99,7 @@ func _process(delta: float) -> void:  # every drawn frame, so the camera follows
 
 	if _velocity == Vector3.ZERO and not _airborne:
 		_animate("idle", 1.0)
+		_step_phase = STEP_START
 		return
 
 	var start := global_position
@@ -136,11 +144,18 @@ func _process(delta: float) -> void:  # every drawn frame, so the camera follows
 	if not _airborne:
 		var flat := _velocity.length()
 		if flat > speed + 0.3:
-			_animate("run", lerpf(0.8, 1.15, inverse_lerp(speed, run_speed, flat)))
+			var run_pace := lerpf(0.8, 1.15, inverse_lerp(speed, run_speed, flat))
+			_animate("run", run_pace)
+			_footsteps(delta, RUN_STEPS * run_pace)
 		elif flat > 0.0:
-			_animate("walk", lerpf(0.6, 1.3, clampf(flat / speed, 0.0, 1.0)))  # a light push walks slowly
+			var walk_pace := lerpf(0.6, 1.3, clampf(flat / speed, 0.0, 1.0))  # a light push walks slowly
+			_animate("walk", walk_pace)
+			_footsteps(delta, WALK_STEPS * walk_pace)
 		else:
 			_animate("idle", 1.0)
+			_step_phase = STEP_START
+	else:
+		_step_phase = STEP_START  # no steps in the air; the landing has its own thump
 
 
 ## Whether the child may stand on `ground` (NAN = sea) after moving `flat` metres from a
@@ -161,6 +176,7 @@ func _start_jump() -> void:
 	var body := _body as AnimatedModel
 	if body:
 		body.play_once("jump", "idle", JUMP_ANIMATION_LENGTH / air_time)
+	Sfx.play(self, "jump", 0.08)  # a light hop (a little different each time)
 	jumped.emit()
 
 
@@ -168,7 +184,34 @@ func _land(ground: float) -> void:
 	_airborne = false
 	_vertical_speed = 0.0
 	global_position.y = ground
+	Sfx.play(self, "land", 0.08)  # a soft thump on the sand
 	landed.emit()
+
+
+## Counts toward the next footstep at `per_second` steps a second and plays it: a light
+## knock on the wooden dock, a soft crunch on sand and grass.
+func _footsteps(delta: float, per_second: float) -> void:
+	_step_phase += delta * per_second
+	if _step_phase < 1.0:
+		return
+	_step_phase = fmod(_step_phase, 1.0)
+	_steps += 1
+	Sfx.play(self, "step_%s_%d" % [ground_kind(), 1 + _steps % 2], 0.1)
+
+
+## "wood" on the dock, "sand" anywhere else (sand and grass), under the child now.
+func ground_kind() -> String:
+	if not is_inside_tree():
+		return "sand"
+	var from := global_position + Vector3(0, 2.0, 0)
+	var hit := get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(from, global_position + Vector3(0, -1.0, 0)))
+	var node: Node = hit.get("collider")
+	while node:
+		if node.name == &"Dock":
+			return "wood"
+		node = node.get_parent()
+	return "sand"
 
 
 func _animate(anim: String, anim_speed: float) -> void:

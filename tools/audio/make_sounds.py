@@ -140,6 +140,78 @@ def main():
         k = i / tail
         waves[i] = waves[i] * k + raw[n + i] * (1 - k)
     write(os.path.join(out, "waves.wav"), waves)
+    make_moves(out)
+    make_jump(out)
+    make_steps(out)
+
+
+def make_moves(out):
+    """The big move buttons: one short, soft sound each, so a tap feels like the action.
+    None is a rising or falling tune, so none sounds like the right or wrong answer
+    (those come right after, from correct.wav and miss.wav). Its own seed, so the
+    sounds above stay exactly as they were."""
+    rng = random.Random(21)
+    # ROLYO: a fishing reel winding, quick clicks that speed up.
+    clicks, at, gap = [], [], 0.045
+    t = 0.0
+    for _ in range(7):
+        clicks.append(mix(tone(rng.uniform(2300, 2600), 0.02, attack=0.001, decay=0.012, volume=0.5),
+                          noise(0.015, rng, cutoff=0.6, attack=0.001, decay=0.008, volume=0.35)))
+        at.append(t)
+        t += gap
+        gap *= 0.85
+    write(os.path.join(out, "move_rolyo.wav"), mix(*clicks, at=at))
+    # DAGIT: a quick swish of the rod and a tiny "tink" as the hook snaps.
+    write(os.path.join(out, "move_dagit.wav"), mix(noise(0.16, rng, cutoff=0.05, sweep=0.6, attack=0.04, decay=0.1, volume=0.7),
+                                                    tone(NOTE["E6"] * 1.5, 0.08, attack=0.002, decay=0.05, volume=0.25),
+                                                    at=[0.0, 0.11]))
+    # RAGASA: a dash, a soft whoosh of air with a light footstep.
+    write(os.path.join(out, "move_ragasa.wav"), mix(noise(0.3, rng, cutoff=0.04, sweep=0.35, attack=0.08, decay=0.22, volume=0.7),
+                                                     tone(150, 0.08, attack=0.002, decay=0.05, volume=0.5),
+                                                     at=[0.0, 0.0]))
+    # DAPA: dropping flat, a soft low thud and a short slide on the ground.
+    write(os.path.join(out, "move_dapa.wav"), mix(tone(160, 0.18, attack=0.003, decay=0.12, shape="soft", volume=0.8),
+                                                   noise(0.25, rng, cutoff=0.08, attack=0.03, decay=0.2, volume=0.4),
+                                                   at=[0.0, 0.04]))
+    # SARIWA: the fish set down in the tray, a woody "tok" with a soft shine.
+    write(os.path.join(out, "move_sariwa.wav"), mix(tone(NOTE["G4"], 0.1, attack=0.002, decay=0.06, shape="soft", volume=0.6),
+                                                     noise(0.03, rng, cutoff=0.4, attack=0.001, decay=0.015, volume=0.25),
+                                                     tone(NOTE["C6"], 0.3, attack=0.004, decay=0.25, volume=0.12),
+                                                     at=[0.0, 0.0, 0.03]))
+    # IBALIK: the fish tossed back, a short toss whoosh and a small plop in the water.
+    plop = tone(420, 0.09, attack=0.002, decay=0.07, bend=0.5, volume=0.45)
+    write(os.path.join(out, "move_ibalik.wav"), mix(noise(0.18, rng, cutoff=0.05, sweep=0.3, attack=0.05, decay=0.12, volume=0.55),
+                                                     plop,
+                                                     noise(0.15, rng, cutoff=0.12, attack=0.005, decay=0.1, volume=0.3),
+                                                     at=[0.0, 0.2, 0.21]))
+
+
+
+def make_jump(out):
+    """TALON: a light, playful hop up and a soft landing on sand or grass. Its own seed."""
+    rng = random.Random(33)
+    # Jump: a soft "boing" sliding up, with a little puff of air.
+    write(os.path.join(out, "jump.wav"), mix(tone(NOTE["C5"], 0.2, attack=0.005, decay=0.16, shape="soft", bend=0.6, volume=0.55),
+                                              noise(0.12, rng, cutoff=0.08, sweep=0.3, attack=0.02, decay=0.08, volume=0.3)))
+    # Land: a soft low thump and a little scuff of sand.
+    write(os.path.join(out, "land.wav"), mix(tone(170, 0.12, attack=0.002, decay=0.08, shape="soft", bend=-0.3, volume=0.7),
+                                              noise(0.14, rng, cutoff=0.25, attack=0.005, decay=0.09, volume=0.35)))
+
+
+
+def make_steps(out):
+    """Soft footsteps, two of each so left and right feet differ: a hushed crunch on sand
+    or grass, and a light hollow knock on the wooden dock. Its own seed."""
+    rng = random.Random(44)
+    for i, (cut, thump) in enumerate(((0.12, 140), (0.16, 155))):
+        write(os.path.join(out, "step_sand_%d.wav" % (i + 1)),
+              mix(noise(0.09, rng, cutoff=cut, attack=0.006, decay=0.06, volume=0.6),
+                  tone(thump, 0.06, attack=0.003, decay=0.04, shape="soft", volume=0.35)))
+    for i, (knock, ring) in enumerate(((260, 520), (235, 470))):
+        write(os.path.join(out, "step_wood_%d.wav" % (i + 1)),
+              mix(tone(knock, 0.09, attack=0.002, decay=0.06, shape="soft", volume=0.6),
+                  tone(ring, 0.05, attack=0.001, decay=0.03, volume=0.2),
+                  noise(0.02, rng, cutoff=0.5, attack=0.001, decay=0.01, volume=0.25)))
 
 
 if __name__ == "__main__":

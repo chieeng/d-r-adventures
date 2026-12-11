@@ -103,6 +103,7 @@ func throw_back() -> bool:
 	var to := _bite_spot.global_position + Vector3(0, -0.6, 0)
 	_throw_tween = create_tween()
 	_throw_tween.tween_method(_throw_step.bind(from, to), 0.0, 1.0, THROW_TIME)
+	_throw_tween.tween_callback(splash.bind(0.75))  # the fish lands in the sea: a big splash
 	_throw_tween.tween_callback(_swing_rod)
 	_throw_tween.tween_interval(CAST_TIME)
 	_throw_tween.tween_callback(_bite)
