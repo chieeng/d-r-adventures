@@ -38,6 +38,13 @@ const STEP_BACK_TIME := 0.7
 const LEAP_HEIGHT := 1.4
 const RUN_ON := 9.0  ## after a pass the child runs on this far before stopping
 const SIGN_FONT := 42
+const SIGN_SCALE := 2  ## the sign is drawn at twice its size, so it stays sharp up close
+const SIGN_METRES := 0.0145  ## metres per sign pixel on the gate (84 px high -> 1.2 m)
+const SIGN_MAX_WIDTH := 5.4  ## a long word's sign still fits between the gate's posts
+const SIGN_WAIT := 1.0  ## the next sign shows this far past the point where the last gate leaves the view
+const SENTENCE_FONT := 32  ## the news in the bottom bubble
+const SENTENCE_WIDTH := 600.0
+const SENTENCE_WORD_COLOUR := "#c62f28"  ## the d/r word: FishLook's red, darker on the cream bubble
 const BEHIND_FREE := 12.0  ## pieces this far behind the child (past the camera) are freed
 const COCONUT_REACH := 0.8
 const NEWS_SHOWN_UNTIL := 12.0  ## the last sentence hides when the child is this near the next stop
@@ -78,18 +85,21 @@ var _rng := RandomNumberGenerator.new()
 var _track: Node3D   ## gates, obstacles and coconuts (freed once behind)
 var _parrot: Node3D
 var _mist_tween: Tween
+var _sign_from_z := INF  ## the next gate's sign waits until the child is here (the last gate is behind the camera)
 var _mist_level := 0.0  ## the help mist now (RunLook.mist)
 var _mist_bank: Node3D  ## the mist over the stream or log, past the gate
 var _mist_material: StandardMaterial3D
 
 var _ui: Control
-var _sign: Plank
+var _sign: Plank  ## drawn in _sign_view and shown on the gate as _sign_board
+var _sign_view: SubViewport
+var _sign_board: MeshInstance3D  ## the word sign, on the current gate's board (3D)
+var _sign_shake := 0.0  ## sideways, on a miss
 var _stats: HudStats  ## the coins and lamps box (rewards fly to it)
 var _sentence: RichTextLabel
 var _feedback: Label
 var _feedback_panel: PanelContainer
 var _progress: Label
-var _coconut_label: Label
 var _move_buttons: Dictionary = {}  ## form ("r" / "d") -> its MoveButton
 var _moves: Dictionary = {}         ## word -> its button, while a gate waits for a move
 var _next: Button
@@ -139,6 +149,11 @@ func _process(delta: float) -> void:
 		if left < NEWS_SHOWN_UNTIL:
 			_sentence.hide()  # the last gate's news gives way to the next sign
 	_lane_x = move_toward(_lane_x, RunLook.lane_x(lane), LANE_SPEED * delta)
+	if not _sign.visible and track_z <= _sign_from_z and not _shown.is_empty() \
+			and (state == State.RUNNING or state == State.WAITING):
+		_sign.show()  # the last gate is behind the camera now: the next word comes
+		_show_move_buttons()  # with its moves; the answer time starts now
+		_started_ms = Time.get_ticks_msec()
 	_place_child()
 	if _move_anim.is_empty():
 		_child.play(_body_animation())
@@ -175,10 +190,14 @@ func start_gate() -> bool:
 		_say([Texts.SAIL_NO_DOCK], UiKit.TITLE_COLOR)
 		return false
 	_help_shown = int(_shown.help_level)
+	# Only one word at a time: while the gate just passed is still in view, the next
+	# gate's sign waits (it shows once that gate is behind the camera, _process).
+	_sign_from_z = INF if _gate == null or instant else _gate_z - CAMERA_BEHIND.z - SIGN_WAIT
 	_gate_z = track_z - GATE_AHEAD
 	_gate = _make_gate(String(_shown.word_before).strip_edges())
 	_put_on_road(_gate, _gate_z)
 	_track.add_child(_gate)
+	_hang_sign()
 	_obstacle = RunProps.obstacle(obstacle_kind())
 	_obstacle_z = _gate_z - RunProps.OBSTACLE_GAP
 	_put_on_road(_obstacle, _obstacle_z, 0.0, true)
@@ -187,7 +206,9 @@ func start_gate() -> bool:
 	_track.add_child(_obstacle)
 	_set_mist(_help_shown)
 	_show_sign(_help_shown)
-	_show_move_buttons()
+	_sign.visible = track_z <= _sign_from_z
+	if _sign.visible:
+		_show_move_buttons()
 	_add_coconuts()
 	_started_ms = Time.get_ticks_msec()
 	state = State.RUNNING
@@ -275,8 +296,9 @@ func _pass_gate(result: Dictionary, form: String) -> void:
 	_obstacle.show()
 	_set_mist(HelpFader.LEVEL_FULL)
 	_sign.hide()
+	_gate.get_node("Word").show()  # the gate keeps its word, painted, once passed
 	var sentence := ItemBank.fill(_shown.item, _shown.answer)
-	_sentence.text = "[center]%s[/center]" % FishLook.sentence_bbcode(_shown.item, _shown.answer)
+	_sentence.text = "[center]%s[/center]" % ItemBank.fill(_shown.item, "[color=%s]%s[/color]" % [SENTENCE_WORD_COLOUR, _shown.answer])
 	_sentence.show()
 	Speech.say(sentence)  # read aloud when the device has a Filipino voice (REQ-106)
 	_say(_pass_lines(result), UiKit.GO_COLOR)
@@ -304,11 +326,14 @@ func _pass_gate(result: Dictionary, form: String) -> void:
 func _react(result: Dictionary) -> void:
 	if not is_inside_tree():
 		return
-	var at := _sign.get_global_rect().get_center() if _sign.visible else _ui.get_viewport_rect().size / 2.0
+	var at := _ui.get_viewport_rect().size / 2.0
+	if _sign.visible and not _camera.is_position_behind(_sign_board.global_position):
+		at = _camera.unproject_position(_sign_board.global_position)
 	if result.correct:
 		Juice.correct(_ui, at, _stats, result)
 	else:
-		Juice.miss(_ui, _sign)
+		Juice.miss(_ui, null)
+		_shake_sign()
 
 
 func _after_pass() -> void:
@@ -523,7 +548,6 @@ func _pick_coconuts() -> void:
 				and absf(float(nut.get_meta("lane_x")) - _lane_x) < COCONUT_REACH:
 			_coconuts.erase(nut)
 			coconuts += 1
-			_coconut_label.text = Texts.RUN_COCONUTS % coconuts
 			var tween := nut.create_tween()
 			tween.tween_property(nut, "position", nut.position + Vector3.UP * 1.8, 0.25)
 			tween.parallel().tween_property(nut, "scale", Vector3.ONE * 0.1, 0.25)
@@ -640,16 +664,39 @@ func _show_sign(help_level: int) -> void:
 	_sign.size = Plank.measure(_ui.get_theme_default_font(), word, SIGN_FONT, 140.0)
 	_sign.refresh()
 	_sign.show()
+	_sign_view.size = Vector2i(_sign.size * SIGN_SCALE)
+	var metres := minf(SIGN_METRES, SIGN_MAX_WIDTH / _sign.size.x)
+	(_sign_board.mesh as QuadMesh).size = _sign.size * metres
+
+
+## The word sign is part of the gate: it sits on the gate's board, in front of the
+## painted word, and moves only as the gate does (it never slides on the screen).
+func _hang_sign() -> void:
+	_gate.get_node("Word").hide()  # the sign shows the word (and its glow)
+	_place_sign()
 
 
 func _place_sign() -> void:
-	if _gate == null or not _sign.visible:
+	_sign_board.visible = _sign.visible and is_instance_valid(_gate)
+	if _sign_board.visible:
+		_sign_board.global_transform = _gate.global_transform \
+				* Transform3D(Basis(), sign_spot() + Vector3(_sign_shake, 0, 0))
+
+
+## Where the word sign sits on the gate, in the gate's own space: hanging just under
+## the top bar, in front of the gate's own board.
+func sign_spot() -> Vector3:
+	var high := (_sign_board.mesh as QuadMesh).size.y
+	return Vector3(0, RunProps.GATE_HEIGHT - 0.22 - high / 2.0, 0.08)
+
+
+## A miss: the sign on the gate shakes from side to side.
+func _shake_sign() -> void:
+	if not _sign.visible or not is_inside_tree():
 		return
-	var spot := _gate.global_position + RunProps.SIGN_AT
-	if _camera.is_position_behind(spot):
-		return
-	var at := _camera.unproject_position(spot)
-	_sign.position = at - _sign.size / 2
+	var tween := create_tween()
+	for x in [0.12, -0.1, 0.07, -0.04, 0.0]:
+		tween.tween_property(self, "_sign_shake", x, 0.05)
 
 
 func _build_ui() -> void:
@@ -670,8 +717,7 @@ func _build_ui() -> void:
 	var back := UiKit.button(Texts.BACK, UiKit.BACK_COLOR, 140)
 	back.pressed.connect(func() -> void: finished.emit(_pass_message))
 	top.add_child(back)
-	var title := _outlined(Texts.STATION_TITLES.get(station_id, IslandScreen.STATION_NAMES.get(station_id, station_id)), UiKit.TEXT_TITLE, 8)
-	top.add_child(title)
+	top.add_child(UiKit.plank_title(Texts.STATION_TITLES.get(station_id, IslandScreen.STATION_NAMES.get(station_id, station_id))))
 	_ui.add_child(top)
 	SafeArea.keep_inside(top)  # Balik and the title clear of a notch on the phone
 	var row := ProgressRow.new()  # 8 stars that fill, not "Tama sa huling 10: 5/8"
@@ -680,39 +726,32 @@ func _build_ui() -> void:
 	_progress.position = Vector2(20, 96)
 	_ui.add_child(_progress)
 	SafeArea.keep_inside(_progress)
-	_coconut_label = _outlined("", UiKit.TEXT_SMALL, 6)
-	_coconut_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_coconut_label.offset_left = -220
-	_coconut_label.offset_right = -20
-	_coconut_label.offset_top = 200  # under the HUD box (it ends at 190)
-	_coconut_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_ui.add_child(_coconut_label)
-	SafeArea.keep_inside(_coconut_label)
 
 	# The word before, on a wooden sign over the gate (help: the ending glows).
 	_sign = Plank.new()
 	_sign.font_size = SIGN_FONT
 	_sign.hide()
-	_ui.add_child(_sign)
+	_sign_view = SubViewport.new()
+	_sign_view.transparent_bg = true
+	_sign_view.disable_3d = true
+	_sign_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_sign_view.add_child(_sign)
+	add_child(_sign_view)
+	_sign_view.canvas_transform = Transform2D().scaled(Vector2.ONE * SIGN_SCALE)  # once in the tree
+	_sign_board = MeshInstance3D.new()
+	_sign_board.name = "WordSign"
+	_sign_board.mesh = QuadMesh.new()
+	var face := StandardMaterial3D.new()
+	face.albedo_texture = _sign_view.get_texture()
+	face.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	face.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	face.disable_fog = true  # the word reads through the mist
+	_sign_board.material_override = face
+	_sign_board.hide()
+	add_child(_sign_board)
 
-	# The sentence once the child is past the gate (the news), near the top.
-	_sentence = RichTextLabel.new()
-	_sentence.bbcode_enabled = true
-	_sentence.fit_content = true
-	_sentence.scroll_active = false
-	_sentence.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_sentence.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_sentence.offset_left = -520
-	_sentence.offset_right = 520
-	_sentence.offset_top = _sentence_top()
-	_sentence.add_theme_font_size_override("normal_font_size", 38)
-	_sentence.add_theme_color_override("default_color", Color.WHITE)
-	_sentence.add_theme_color_override("font_outline_color", Color(0.1, 0.2, 0.3))
-	_sentence.add_theme_constant_override("outline_size", 12)
-	_sentence.hide()
-	_ui.add_child(_sentence)
-
-	# The bubble at the bottom centre, between the two moves.
+	# The bubble at the bottom centre, between the two moves. Past a gate it shows the
+	# sentence (the news, its d/r word in red) above the feedback lines.
 	var bottom := VBoxContainer.new()
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.offset_top = -320
@@ -724,10 +763,26 @@ func _build_ui() -> void:
 	_feedback_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_feedback_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_feedback_panel.custom_minimum_size = Vector2(620, 0)
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 6)
+	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_feedback_panel.add_child(lines)
+	_sentence = RichTextLabel.new()
+	_sentence.bbcode_enabled = true
+	_sentence.fit_content = true
+	_sentence.scroll_active = false
+	_sentence.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_sentence.custom_minimum_size = Vector2(SENTENCE_WIDTH, 0)
+	_sentence.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sentence.add_theme_font_size_override("normal_font_size", SENTENCE_FONT)
+	_sentence.add_theme_color_override("default_color", UiKit.TEXT_COLOR)
+	_sentence.hide()
+	lines.add_child(_sentence)
 	_feedback = UiKit.label("", UiKit.TEXT_BODY, UiKit.TEXT_COLOR, true)
 	_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_feedback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_feedback_panel.add_child(_feedback)
+	lines.add_child(_feedback)
+	_sentence.visibility_changed.connect(_fit_panel)
 	_feedback_panel.hide()
 	bottom.add_child(_feedback_panel)
 
@@ -760,10 +815,6 @@ func _build_ui() -> void:
 	_ui.add_child(_next)
 
 
-func _sentence_top() -> float:
-	return 200.0  # below the HUD lamps
-
-
 func _outlined(text: String, size: int, outline: int) -> Label:
 	var l := UiKit.label(text, size, Color.WHITE)
 	l.add_theme_color_override("font_outline_color", Color(0.1, 0.2, 0.3))
@@ -793,4 +844,12 @@ func _clear_buttons() -> void:
 func _say(lines: Array[String], colour: Color) -> void:
 	_feedback.text = "\n".join(lines)
 	_feedback.add_theme_color_override("font_color", colour)
-	_feedback_panel.visible = not lines.is_empty()
+	_fit_panel()
+
+
+## The bottom bubble shows while it has the news sentence or feedback lines, and shrinks
+## back to its lines when the sentence goes.
+func _fit_panel() -> void:
+	_feedback.visible = not _feedback.text.is_empty()
+	_feedback_panel.visible = _sentence.visible or _feedback.visible
+	_feedback_panel.reset_size()

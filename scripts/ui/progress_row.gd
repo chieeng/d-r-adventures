@@ -2,7 +2,8 @@ class_name ProgressRow
 extends Label
 ## A station's pass progress as pictures a child can read at a glance (REQ-108): one slot
 ## per right answer needed (8 of the last 10), filled gold as they come, instead of the
-## line "Tama sa huling 10: 5/8". Once passed it shows the "Tapos na" text instead.
+## line "Tama sa huling 10: 5/8". Once passed it shows nothing (the HUD lamps and the
+## station's message say it is done; no extra "Tapos na" line at the top left).
 ## A slot that fills pops; the slots are shapes as well as colours.
 
 const SLOT := 26.0
@@ -28,7 +29,7 @@ func _init() -> void:
 ## Shows `correct` of `needed` slots filled, or the passed text.
 func show_count(correct: int, needed: int, passed: bool) -> void:
 	if passed:
-		text = Texts.HUB_PASSED
+		text = ""
 		_needed = 0
 	else:
 		text = ""

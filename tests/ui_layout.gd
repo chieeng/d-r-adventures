@@ -288,7 +288,12 @@ func _check_board_small(shape: String, where: String) -> void:
 	check(rect.end.y < 220.0, "%s: the lamp board is short on %s (%s)" % [shape, where, rect])
 	var style: StyleBoxFlat = board.get_theme_stylebox("panel")
 	check(style.bg_color.a < 0.8, "%s: the lamp board is see-through on %s" % [shape, where])
-	check(board.get_index() < screen._sign.get_index(), "%s: the word sign draws over the lamp board on %s" % [shape, where])
+	if screen.get("_sign_board") != null:  # running: the word sign is on the gate in 3D
+		var spot: Vector3 = screen._gate.global_transform * screen.sign_spot()
+		check(not screen._sign_board.visible or screen._sign_board.global_position.distance_to(spot) < 0.2,
+				"%s: the word sign is on the gate, not over the lamp board, on %s" % [shape, where])
+	else:  # fishing: the word sign is drawn over the board
+		check(board.get_index() < screen._sign.get_index(), "%s: the word sign draws over the lamp board on %s" % [shape, where])
 	# Every count and lamp name fits its column whole ("11/12", never cut to "11/1").
 	var font: Font = board.get_theme_default_font()
 	for count in ["15/15", "12/12", "11/12"]:

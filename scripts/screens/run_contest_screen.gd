@@ -124,11 +124,7 @@ func _build_ui() -> void:
 	_board = ContestBoard.new()
 	_board.position = Vector2(16, 84)
 	_ui.add_child(_board)
-	_ui.move_child(_board, _sign.get_index())  # behind the word sign: the word always shows
-
-
-func _sentence_top() -> float:
-	return 300.0  # below the lamp board
+	_ui.move_child(_board, 0)  # behind the rest of the screen
 
 
 # --- the medal ---

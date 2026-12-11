@@ -26,7 +26,7 @@ const BEAK := Color(0.98, 0.8, 0.25)
 
 const PATH_HALF := 3.0      ## half the path's width
 const GATE_HEIGHT := 3.3
-const SIGN_AT := Vector3(0, 2.75, 0)  ## where the 2D word sign is drawn over the board
+const SIGN_AT := Vector3(0, 2.75, 0)  ## the middle of the gate's board, where the word sign hangs
 const LOG_HEIGHT := 1.35    ## the log's middle: a standing child hits it, a ducking child passes
 const STREAM_DEPTH := 1.8   ## along the path
 const OBSTACLE_GAP := 2.0   ## the stream or log lies this far past the gate
