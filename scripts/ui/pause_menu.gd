@@ -6,11 +6,12 @@ extends CanvasLayer
 ## the run, the boat and the timers all wait. The panel has three big buttons:
 ##   Ituloy             -> closes the panel, the game goes on where it stopped
 ##   Tunog: Bukas/Sarado -> sound on/off (Sfx.set_muted), remembered on this device
-##   Bumalik sa Menu    -> saves the player (Store.save) and goes to the start screen
+##   Bumalik sa Simula  -> saves the player (Store.save) and goes to the start screen
+##                         (where a player is chosen; the game has no other menu)
 ## The back button again, or Esc, while the panel is open works like Ituloy.
 ## The screens' own Balik buttons are not touched: they still leave a station.
 
-signal to_menu  ## main.gd shows the start screen
+signal to_start  ## main.gd shows the start screen
 
 const BUTTON_SIZE := 84.0     ## the round pause button, big enough for small fingers
 const MARGIN := 16.0
@@ -18,13 +19,13 @@ const FILL := Color(0.55, 0.38, 0.2, 0.85)   ## UiKit.BORDER_COLOR, a little see
 const RIM := Color(1, 1, 1, 0.85)
 const BARS := Color(1, 1, 1, 1)
 const PANEL_BUTTON := Vector2(420, 88)
-const PANEL_FONT := 32
+const PANEL_FONT := UiKit.TEXT_BIG
 
 var button: Button        ## the round pause button
 var panel: Control        ## the dimmed screen with the panel (hidden until opened)
 var resume_button: Button
 var sound_button: Button
-var menu_button: Button
+var start_button: Button
 
 
 func _ready() -> void:
@@ -78,11 +79,11 @@ func toggle_sound() -> void:
 	_sync_sound()
 
 
-func go_to_menu() -> void:
+func go_to_start() -> void:
 	if Store.is_signed_in():
 		Store.save()
 	close()
-	to_menu.emit()
+	to_start.emit()
 
 
 ## Esc on a computer, like the phone's back button.
@@ -103,14 +104,15 @@ func _add_button() -> void:
 	button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	button.offset_left = -MARGIN - BUTTON_SIZE
 	button.offset_right = -MARGIN
-	button.offset_top = MARGIN - 8
-	button.offset_bottom = MARGIN - 8 + BUTTON_SIZE
+	button.offset_top = UiKit.TOP_ROW  # level with the coins box and Balik
+	button.offset_bottom = UiKit.TOP_ROW + BUTTON_SIZE
 	button.custom_minimum_size = Vector2(BUTTON_SIZE, BUTTON_SIZE)
 	button.draw.connect(_draw_button)
 	button.pressed.connect(func() -> void:
 		Sfx.play(button, "tap")
 		open())
 	add_child(button)
+	SafeArea.keep_inside(button)  # clear of a notch or rounded corner on the phone
 
 
 ## A brown circle with a white rim and the two white pause bars.
@@ -153,7 +155,7 @@ func _add_panel() -> void:
 	var title := UiKit.title(Texts.PAUSE_TITLE)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rows.add_child(title)
-	var saved := UiKit.label(Texts.PAUSE_SAVED, 24)
+	var saved := UiKit.label(Texts.PAUSE_SAVED, UiKit.TEXT_BODY)
 	saved.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rows.add_child(saved)
 
@@ -163,9 +165,9 @@ func _add_panel() -> void:
 	sound_button = _panel_button(Texts.PAUSE_SOUND_ON, Color(0.25, 0.45, 0.65, 1))
 	sound_button.pressed.connect(toggle_sound)
 	rows.add_child(sound_button)
-	menu_button = _panel_button(Texts.PAUSE_TO_MENU, UiKit.BACK_COLOR)
-	menu_button.pressed.connect(go_to_menu)
-	rows.add_child(menu_button)
+	start_button = _panel_button(Texts.PAUSE_TO_START, UiKit.BACK_COLOR)
+	start_button.pressed.connect(go_to_start)
+	rows.add_child(start_button)
 
 
 func _panel_button(text: String, color: Color) -> Button:

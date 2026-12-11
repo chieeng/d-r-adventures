@@ -1,9 +1,9 @@
 extends SceneTree
-## Pause and back to the menu: the round pause button shows on the home island, Isla Ko,
+## Pause and back to the start screen: the round pause button shows on the home island, Isla Ko,
 ## the sea, the island hubs and every station (Pampang, Palengke, Paligsahan, Takbo, the
 ## Takbo Paligsahan), never on the start screen. It opens the panel and pauses the game;
 ## Ituloy and the back button (again) go on; Tunog turns the sound off and on and is
-## remembered; Bumalik sa Menu saves the player and shows the start screen. The phone's
+## remembered; Bumalik sa Simula saves the player and shows the start screen. The phone's
 ## back button opens the panel too. The screens' Balik buttons still work.
 ## Uses its own profile and settings files, never the learners'. Run from the project folder:
 ##   godot --headless --path . -s res://tests/pause_menu.gd
@@ -123,12 +123,12 @@ func _run() -> void:
 				"Balik still goes back to the island hub")
 		check(menu.button.visible, "the pause button is there on the hub")
 
-	# Bumalik sa Menu: saves and shows the start screen.
+	# Bumalik sa Simula: saves and shows the start screen.
 	_store.current.coins = 37
 	menu.open()
-	menu.menu_button.pressed.emit()
+	menu.start_button.pressed.emit()
 	await _frames(3)
-	check(_is_start(), "Bumalik sa Menu shows the start screen")
+	check(_is_start(), "Bumalik sa Simula shows the start screen")
 	check(not paused, "the game is not paused on the start screen")
 	check(not menu.button.visible and not menu.is_open(), "no pause button or panel there")
 	var saved = JSON.parse_string(FileAccess.get_file_as_string(PROFILES))

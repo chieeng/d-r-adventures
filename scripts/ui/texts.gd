@@ -104,7 +104,7 @@ const LATER := "Mamaya na"  # [Later]
 # --- pause panel (the round button at the top right, or the phone's back button) ---
 const PAUSE_TITLE := "Nakahinto ang laro"  # [The game is paused]
 const PAUSE_RESUME := "Ituloy"  # [Continue]
-const PAUSE_TO_MENU := "Bumalik sa Menu"  # [Back to the menu]
+const PAUSE_TO_START := "Bumalik sa Simula"  # [Back to the start] (the start screen, where a player is chosen; teacher check)
 const PAUSE_SOUND_ON := "Tunog: Bukas"  # [Sound: On]
 const PAUSE_SOUND_OFF := "Tunog: Sarado"  # [Sound: Off]
 const PAUSE_SAVED := "Naka-save ang laro mo."  # [Your game is saved.]
@@ -161,6 +161,23 @@ const BITUIN := "Bituin: %d"  # [Bituin: %d]
 const TODAY := "Ngayon: %d/12"  # [Today: %d/12]
 const LAMP_NAMES := {"vowel": "Patinig", "consonant": "Katinig", "wy": "W at Y", "exception": "-ra -ri"}
 	# [Vowel, Consonant, W and Y, -ra -ri]
+## The short names under the HUD's coin, star and sun (teacher check).
+const HUD_NAMES := {"coin": "Barya", "star": "Bituin", "today": "Ngayon"}  # [Coins, Bituin, Today]
+## What each HUD picture means, shown (and read aloud) when the child taps it (teacher check).
+const HUD_TIPS := {
+	"coin": "Barya mo ito. Ipunin para sa bangka at sa mga palamuti!",
+	# [These are your coins. Save them for the boat and the decorations!]
+	"star": "Lahat ng bituin mo. Tamang sagot sa unang subok = isang bituin!",
+	# [All your bituin. A right answer on the first try = one bituin!]
+	"today": "Bituin mo ngayong araw. Abutin ang 12 para sa selyo!",
+	# [Your bituin today. Reach 12 for the stamp!]
+}
+const HUD_LAMP_TIP := "Ilaw ng %s: %d/%d tama. Sindihan ito para sa medalya!"
+	# [The %s lamp: %d/%d right. Light it for the medal!]
+const HUD_LAMP_TIP_LIT := "Ilaw ng %s: maliwanag na!"  # [The %s lamp: lit!]
+## The bubble over a place or person the child can talk to (tap it, or walk closer).
+const TALK_PROMPT := "Usap"  # [Talk]
+const TALK_PROMPTS := {"hut": "Pasok", "dock": "Sakay", "sea": "Sakay"}  # [Go in, Get on board]
 
 const FISH_CAST := "Pindutin ang tubig para maghagis."  # [Tap the water to cast.] (Pampang 3D; teacher check)
 const PRACTICE_NEXT := "Susunod"  # [Next]

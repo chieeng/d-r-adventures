@@ -16,19 +16,23 @@ var _screen: Node  ## the screen being shown
 var _home: Node    ## the home island while it is the screen, else null
 var _isla_ko: Control
 var pause_menu: PauseMenu  ## the pause button and panel, on every screen but the start
+var music: Music  ## calm music from the start screen on, waves and birds on the islands
 
 
 func _ready() -> void:
 	if OS.has_feature("mobile"):
 		_phone_quality()
 	Sfx.load_setting()
+	music = Music.new()
+	music.name = "Music"
+	add_child(music)
 	# The phone's back button opens the pause panel instead of closing the app; on the
 	# start screen it still closes the app (see _notification).
 	get_tree().quit_on_go_back = false
 	pause_menu = PauseMenu.new()
 	pause_menu.name = "PauseMenu"
 	add_child(pause_menu)
-	pause_menu.to_menu.connect(show_start)
+	pause_menu.to_start.connect(show_start)
 	show_start()
 
 
@@ -150,6 +154,8 @@ func _switch_to(node: Node) -> void:
 	add_child(node)
 	if pause_menu:
 		pause_menu.set_button_shown(not node is StartScreen)
+	if music:
+		music.go_to(Music.place_for(node))
 
 
 func _on_talk_chosen(talk_id: String) -> void:
