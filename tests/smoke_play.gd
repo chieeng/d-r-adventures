@@ -70,7 +70,7 @@ func _run() -> void:
 	await _sail_north(sea)
 	check(sea._vessel.position.z >= BUOY_LINE_Z, "raft stops at the buoys")
 	check(sea._vessel.get_node_or_null("Bangka") == null, "the raft before the upgrade")
-	check_eq(sea._hint, Texts.SAIL_BUOYS, "the north buoys point to the boat")
+	check_eq(sea._hint, Texts.ISLAND_LOCKED % ["Isla Loro", "Isla Bukal"], "the north buoys say Isla Loro opens with the Isla Bukal medal")
 	var hint: Label = sea._hud.get_node("Hint")
 	await _frames(1)
 	check(hint.get_line_count() <= 2 and hint.get_global_rect().end.x <= hint.get_viewport_rect().size.x,

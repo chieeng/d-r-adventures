@@ -165,6 +165,10 @@ const SAIL_FIND_DOCK := "Pumunta sa dilaw na bilog sa dulo ng daungan para dumao
 	# [Go to the yellow ring at the end of the dock to dock.]
 const SAIL_NO_DOCK := "Wala pang daungan sa islang iyan. Malapit na!"  # [That island has no dock yet. Coming soon!]
 const SAIL_LOCKED := "Manalo muna sa paligsahan ng naunang isla."  # [Win the earlier island's contest first.]
+## A locked island at sea (IslandLock): its name, then the island whose Paligsahan opens it (teacher check).
+const ISLAND_LOCKED := "Sarado pa ang %s. Manalo muna sa Paligsahan ng %s para mabuksan ito."
+	# [%s is still closed. Win the Paligsahan of %s first to open it.]
+const ISLAND_COMING_SOON := "Malapit na ang %s! Hindi pa ito bukas."  # [%s is coming soon! It is not open yet.] (teacher check)
 const HOME_NAME := "Isla Tahanan"  # [Home Island]
 
 const HUB_TO_SEA := "Bumalik sa dagat"  # [Back to the sea]

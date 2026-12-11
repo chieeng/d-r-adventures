@@ -158,8 +158,10 @@ func coins() -> int:
 	return int(current.get("coins", 0))
 
 
+## Isla Bukal is open from the start; each next island opens with the medal of the one
+## before it (IslandLock). TEST codes and the debug setting open them all.
 func is_area_open(area_id: String) -> bool:
-	return is_signed_in() and current.areas.has(area_id) and current.areas[area_id].unlocked
+	return IslandLock.is_open(current, area_id)
 
 
 ## Stations open in order: the first one, or any whose previous station is passed.
