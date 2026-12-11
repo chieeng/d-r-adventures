@@ -13,6 +13,7 @@ const LANGUAGES: Array[String] = ["fil", "tl"]
 
 static var _voice := ""
 static var _looked := false
+static var _said_msec := -100000  ## when say() last spoke (Time.get_ticks_msec)
 
 
 ## The id of the first Filipino voice in `voices` (DisplayServer.tts_get_voices()
@@ -51,4 +52,13 @@ static func say(text: String) -> bool:
 		return false
 	DisplayServer.tts_stop()
 	DisplayServer.tts_speak(text, voice())
+	_said_msec = Time.get_ticks_msec()
 	return true
+
+
+## True while the voice reads a sentence, and for `hold` seconds after say() started it
+## (the phone can take a moment to report that it speaks). The music dips under it.
+static func is_speaking(hold := 0.6) -> bool:
+	if Time.get_ticks_msec() - _said_msec < int(hold * 1000.0):
+		return true
+	return has_voice() and DisplayServer.tts_is_speaking()
