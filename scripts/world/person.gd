@@ -125,3 +125,39 @@ func hold_in_hands(node: Node3D, pose := "hold", side := "r") -> void:
 func _skeleton() -> Skeleton3D:
 	var found := find_children("*", "Skeleton3D", true, false)
 	return found[0] as Skeleton3D if not found.is_empty() else null
+
+
+## The front of the shirt at the chest, in the person's own space (make_characters.py:
+## the shirt is a cone from 0.77 to 1.23 high, about 0.25 deep at this height).
+const CHEST := Vector3(0, 1.0, 0.25)
+
+
+## A spot on the front of the chest that moves with the spine in every animation (run,
+## cheer, hold...). Things put in it (the contest medal) sit on the shirt, facing the way
+## the person faces (+z). Made the first time it is asked for.
+func chest_spot() -> Node3D:
+	var spot := find_child("ChestSpot", true, false) as Node3D
+	if spot:
+		return spot
+	spot = Node3D.new()
+	spot.name = "ChestSpot"
+	var skeleton := _skeleton()
+	if skeleton == null or Engine.is_editor_hint():
+		add_child(spot)
+		spot.position = CHEST
+		return spot
+	var attach := BoneAttachment3D.new()
+	attach.name = "Chest"
+	attach.bone_name = "spine"
+	skeleton.add_child(attach)
+	attach.add_child(spot)
+	# The skeleton's place in the person (it sits inside the imported model).
+	var skeleton_in_person := Transform3D()
+	var node: Node = skeleton
+	while node != self and node is Node3D:
+		skeleton_in_person = (node as Node3D).transform * skeleton_in_person
+		node = node.get_parent()
+	var bone_rest := skeleton.get_bone_global_rest(skeleton.find_bone("spine"))
+	spot.transform = bone_rest.affine_inverse() * skeleton_in_person.affine_inverse() \
+		* Transform3D(Basis(), CHEST)
+	return spot

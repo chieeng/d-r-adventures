@@ -22,7 +22,6 @@ extends FishingScreen
 
 const MEDAL_TIME := 1.1
 const TURN_TIME := 0.4  ## the child turns from the water to the camera for the medal
-const MEDAL_ON_CHILD := Vector3(0, 1.05, 0.2)  ## on the child's chest, in its local space
 const SENTENCE_TOP := 300.0  ## the landed sentence sits below the lamp board
 
 var _board: ContestBoard
@@ -36,7 +35,7 @@ var _lit_before: Dictionary = {}  ## context -> true for lamps lit before this a
 
 func _ready() -> void:
 	_tibo = _kapitan  # FishingScreen's speaker hops when a line is said: here it is the kapitan
-	_medal = make_medal()
+	_medal = make_medal(true)
 	add_child(_medal)
 	super._ready()
 	if _trainer and has_medal():
@@ -59,7 +58,7 @@ func lamps() -> Dictionary:
 
 ## True when the medal hangs on the child.
 func medal_on_child() -> bool:
-	return _medal != null and _medal.get_parent() == _child
+	return _medal != null and _medal.get_parent() == _child.chest_spot()
 
 
 ## Answers like FishingScreen.choose, and remembers which lamps were lit before.
@@ -117,17 +116,22 @@ func _update_progress() -> void:
 # --- the medal ---
 
 ## A gold medal on a red ribbon, built in code (no texture, like the Blender models).
-static func make_medal() -> Node3D:
+## Its face (the triangle) is +z. `worn`: the small one a child wears, its ribbon going
+## up the shirt and round the neck (Person.chest_spot); otherwise the big one that hangs
+## on the medal stand at home, its ribbon going straight up.
+static func make_medal(worn := false) -> Node3D:
 	var medal := Node3D.new()
 	medal.name = "Medal"
+	var radius := 0.11 if worn else 0.26
 	var disc := MeshInstance3D.new()
 	var coin := CylinderMesh.new()
-	coin.top_radius = 0.26
-	coin.bottom_radius = 0.26
-	coin.height = 0.06
+	coin.top_radius = radius
+	coin.bottom_radius = radius
+	coin.height = 0.035 if worn else 0.06
 	coin.radial_segments = 20
 	disc.mesh = coin
 	disc.rotation_degrees.x = 90  # face the camera
+	disc.position.z = coin.height / 2.0 if worn else 0.0  # its back on the shirt
 	var gold := StandardMaterial3D.new()
 	gold.albedo_color = Color(1.0, 0.78, 0.2)
 	gold.metallic = 0.6
@@ -138,9 +142,10 @@ static func make_medal() -> Node3D:
 	medal.add_child(disc)
 	var star := MeshInstance3D.new()
 	var prism := PrismMesh.new()
-	prism.size = Vector3(0.22, 0.2, 0.08)
+	var k := radius / 0.26
+	prism.size = Vector3(0.22, 0.2, 0.08) * k
 	star.mesh = prism
-	star.position = Vector3(0, 0, 0.04)
+	star.position = Vector3(0, 0, disc.position.z + 0.04 * k)
 	var light := StandardMaterial3D.new()
 	light.albedo_color = Color(1.0, 0.93, 0.6)
 	star.material_override = light
@@ -148,6 +153,11 @@ static func make_medal() -> Node3D:
 	var red := StandardMaterial3D.new()
 	red.albedo_color = Color(0.82, 0.18, 0.2)
 	for side in [-1.0, 1.0]:
+		if worn:
+			for piece in _worn_ribbon(side):
+				piece.material_override = red
+				medal.add_child(piece)
+			continue
 		var ribbon := MeshInstance3D.new()
 		var strip := BoxMesh.new()
 		strip.size = Vector3(0.09, 0.5, 0.02)
@@ -157,6 +167,30 @@ static func make_medal() -> Node3D:
 		ribbon.material_override = red
 		medal.add_child(ribbon)
 	return medal
+
+
+## One side of a worn medal's ribbon: up the front of the shirt from the medal to the
+## top of the shirt, then back over it to the neck (Person.CHEST is the medal's spot).
+static func _worn_ribbon(side: float) -> Array[MeshInstance3D]:
+	var pieces: Array[MeshInstance3D] = []
+	var bottom := Vector3(0.04 * side, 0.08, 0.012)    # behind the top of the medal
+	var top := Vector3(0.1 * side, 0.235, 0.025)      # the top front edge of the shirt
+	var neck := Vector3(0.08 * side, 0.235, -0.17)    # beside the neck
+	for ends in [[bottom, top], [top, neck]]:
+		var a: Vector3 = ends[0]
+		var b: Vector3 = ends[1]
+		var piece := MeshInstance3D.new()
+		var strip := BoxMesh.new()
+		strip.size = Vector3(0.05, a.distance_to(b) + 0.02, 0.012)
+		piece.mesh = strip
+		piece.position = (a + b) / 2.0
+		# The strip's length (its y) runs from a to b, its face to the front or up.
+		var along := (b - a).normalized()
+		var face := Vector3.BACK if absf(along.y) > 0.5 else Vector3.UP
+		var across := along.cross(face).normalized()
+		piece.basis = Basis(across, along, across.cross(along).normalized())
+		pieces.append(piece)
+	return pieces
 
 
 ## The child turns from the water to face the camera; the medal flies from the table to
@@ -170,9 +204,9 @@ func _award_medal() -> void:
 	var tween := create_tween()
 	tween.tween_method(func(t: float) -> void:
 		_child.rotation.y = lerp_angle(turn_from, turn_to, clampf(t * MEDAL_TIME / TURN_TIME, 0.0, 1.0))
-		var to := _child.global_transform * MEDAL_ON_CHILD
-		_medal.global_position = from.lerp(to, t) + Vector3(0, sin(PI * t) * 3.0, 0)
-		_medal.global_basis = _child.global_basis * Basis(Vector3.UP, TAU * t), 0.0, 1.0, MEDAL_TIME) \
+		var spot: Node3D = _child.chest_spot()
+		_medal.global_position = from.lerp(spot.global_position, t) + Vector3(0, sin(PI * t) * 3.0, 0)
+		_medal.global_basis = spot.global_basis * Basis(Vector3.UP, TAU * t), 0.0, 1.0, MEDAL_TIME) \
 		.set_trans(Tween.TRANS_SINE)
 	tween.tween_callback(_put_medal_on_child.bind(true))
 
@@ -188,13 +222,12 @@ func child_faces_camera() -> bool:
 	return absf(angle_difference(_child.rotation.y, _camera_yaw())) < 0.1
 
 
-## Hangs the medal on the child (it then moves with the child).
+## Hangs the medal on the child's chest, round the neck (it then moves with the body).
 func _put_medal_on_child(hop: bool) -> void:
-	if _medal.get_parent() != _child:
-		_medal.reparent(_child, false)
-	_medal.position = MEDAL_ON_CHILD
-	_medal.rotation = Vector3.ZERO
-	_medal.scale = Vector3.ONE
+	var spot: Node3D = _child.chest_spot()
+	if _medal.get_parent() != spot:
+		_medal.reparent(spot, false)
+	_medal.transform = Transform3D.IDENTITY
 	if hop:
 		_child.rotation.y = _camera_yaw()
 		_gesture(_child, "cheer", 2.5)

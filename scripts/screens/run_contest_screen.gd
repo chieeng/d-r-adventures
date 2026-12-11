@@ -17,8 +17,6 @@ extends RunningScreen
 
 const MEDAL_TIME := 1.1
 const TURN_TIME := 0.5  ## the child turns round to the camera before the medal comes
-## On the child's chest, in its local space (the model faces +z, like Isla Bukal's).
-const MEDAL_ON_CHILD := Vector3(0, 1.05, 0.2)
 
 var _board: ContestBoard
 var _medal: Node3D
@@ -28,7 +26,7 @@ var _facing := 0.0  ## 0 = the child faces along the road, 1 = turned round to t
 
 
 func _ready() -> void:
-	_medal = ContestScreen.make_medal()
+	_medal = ContestScreen.make_medal(true)
 	_medal.hide()
 	add_child(_medal)
 	super._ready()
@@ -47,7 +45,7 @@ func lamps() -> Dictionary:
 
 
 func medal_on_child() -> bool:
-	return _medal != null and _medal.visible and _medal.get_parent() == _child
+	return _medal != null and _medal.visible and _medal.get_parent() == _child.chest_spot()
 
 
 ## True when the child has turned round to the camera (after the win).
@@ -149,21 +147,21 @@ func _award_medal() -> void:
 		_medal.show()
 		_medal.global_position = _parrot.global_position)
 	tween.tween_method(func(t: float) -> void:
-		var to := _child.global_transform * MEDAL_ON_CHILD
-		_medal.global_position = _parrot.global_position.lerp(to, t)
-		_medal.global_basis = _child.global_basis * Basis(Vector3.UP, TAU * t), 0.0, 1.0, MEDAL_TIME) \
+		var spot: Node3D = _child.chest_spot()
+		_medal.global_position = _parrot.global_position.lerp(spot.global_position, t)
+		_medal.global_basis = spot.global_basis * Basis(Vector3.UP, TAU * t), 0.0, 1.0, MEDAL_TIME) \
 		.set_trans(Tween.TRANS_SINE)
 	tween.tween_callback(_put_medal_on_child)
 
 
-## Hangs the medal on the child's chest, its face the way the child faces.
+## Hangs the medal on the child's chest, round the neck, its face the way the child faces
+## (it then moves with the body).
 func _put_medal_on_child() -> void:
-	if _medal.get_parent() != _child:
-		_medal.reparent(_child, false)
+	var spot: Node3D = _child.chest_spot()
+	if _medal.get_parent() != spot:
+		_medal.reparent(spot, false)
 	_medal.show()
-	_medal.position = MEDAL_ON_CHILD
-	_medal.rotation = Vector3.ZERO
-	_medal.scale = Vector3.ONE
+	_medal.transform = Transform3D.IDENTITY
 
 
 ## A string of small triangle flags across the top of a gate.
