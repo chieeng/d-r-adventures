@@ -5,6 +5,7 @@ extends CanvasLayer
 ## on a computer opens the panel and stops the game (get_tree().paused), so the fish,
 ## the run, the boat and the timers all wait. The panel has three big buttons:
 ##   Ituloy             -> closes the panel, the game goes on where it stopped
+##   Paano Maglaro      -> closes the panel and shows the tutorial again (main.gd)
 ##   Tunog: Bukas/Sarado -> sound on/off (Sfx.set_muted), remembered on this device
 ##   Bumalik sa Simula  -> saves the player (Store.save) and goes to the start screen
 ##                         (where a player is chosen; the game has no other menu)
@@ -12,6 +13,7 @@ extends CanvasLayer
 ## The screens' own Balik buttons are not touched: they still leave a station.
 
 signal to_start  ## main.gd shows the start screen
+signal how_to_play  ## main.gd shows the tutorial (Tutorial) again
 
 const BUTTON_SIZE := 84.0     ## the round pause button, big enough for small fingers
 const MARGIN := 16.0
@@ -24,6 +26,7 @@ const PANEL_FONT := UiKit.TEXT_BIG
 var button: Button        ## the round pause button
 var panel: Control        ## the dimmed screen with the panel (hidden until opened)
 var resume_button: Button
+var how_to_button: Button
 var sound_button: Button
 var start_button: Button
 
@@ -77,6 +80,11 @@ func back_pressed() -> void:
 func toggle_sound() -> void:
 	Sfx.set_muted(not Sfx.is_muted())
 	_sync_sound()
+
+
+func show_how_to_play() -> void:
+	close()
+	how_to_play.emit()
 
 
 func go_to_start() -> void:
@@ -162,6 +170,9 @@ func _add_panel() -> void:
 	resume_button = _panel_button(Texts.PAUSE_RESUME, UiKit.GO_COLOR)
 	resume_button.pressed.connect(close)
 	rows.add_child(resume_button)
+	how_to_button = _panel_button(Texts.PAUSE_HOW_TO, Color(0.75, 0.55, 0.15, 1))
+	how_to_button.pressed.connect(show_how_to_play)
+	rows.add_child(how_to_button)
 	sound_button = _panel_button(Texts.PAUSE_SOUND_ON, Color(0.25, 0.45, 0.65, 1))
 	sound_button.pressed.connect(toggle_sound)
 	rows.add_child(sound_button)

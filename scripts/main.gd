@@ -17,6 +17,7 @@ var _home: Node    ## the home island while it is the screen, else null
 var _isla_ko: Control
 var pause_menu: PauseMenu  ## the pause button and panel, on every screen but the start
 var music: Music  ## calm music from the start screen on, waves and birds on the islands
+var tutorial: Tutorial    ## "Paano Maglaro" while it is open, else null
 
 
 func _ready() -> void:
@@ -33,6 +34,7 @@ func _ready() -> void:
 	pause_menu.name = "PauseMenu"
 	add_child(pause_menu)
 	pause_menu.to_start.connect(show_start)
+	pause_menu.how_to_play.connect(show_tutorial)
 	show_start()
 
 
@@ -40,7 +42,9 @@ func _ready() -> void:
 ## screen there is nothing to pause, so it closes the app as before.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if _screen is StartScreen:
+		if tutorial:
+			tutorial.back_pressed()  # like Laktawan
+		elif _screen is StartScreen:
 			get_tree().quit()
 		else:
 			pause_menu.back_pressed()
@@ -73,6 +77,51 @@ func show_home() -> void:
 	_home.set_shirt(IslaKo.SHIRTS[clampi(int(Store.current.shirt), 0, IslaKo.SHIRTS.size() - 1)].color)
 	_home.show_vessel(Boat.has_boat(Store.current))
 	_update_mang_ambo()
+	if Tutorial.should_show(Store.current):
+		show_tutorial()  # a new player's first visit: how the game works
+
+
+## Opens "Paano Maglaro" over the screen being shown; the game waits until it closes.
+## Its cards point at the joystick, TALON, the coins box, the lamps and the pause button
+## when the screen has them.
+func show_tutorial() -> void:
+	if tutorial or _screen is StartScreen:
+		return
+	tutorial = Tutorial.new()
+	tutorial.name = "Tutorial"
+	var hud := _screen.get_node_or_null("HUD")
+	tutorial.targets = {
+		"joystick": _rect_of.bind(hud.get("joystick") if hud else null),
+		"jump": _rect_of.bind(hud.get("jump_button") if hud else null),
+		"coins": _stats_rect.bind(hud.get("stats") if hud else null, false),
+		"lamps": _stats_rect.bind(hud.get("stats") if hud else null, true),
+		"pause": _rect_of.bind(pause_menu.button),
+	}
+	tutorial.closed.connect(func() -> void:
+		tutorial = null
+		get_tree().paused = false)
+	add_child(tutorial)
+	get_tree().paused = true
+
+
+## A part's rectangle on the screen, or an empty one when it is not showing.
+static func _rect_of(control: Variant) -> Rect2:
+	if control is Control and is_instance_valid(control) and (control as Control).is_visible_in_tree():
+		return (control as Control).get_global_rect()
+	return Rect2()
+
+
+## The coins row (or the lamps row) of the coins box.
+static func _stats_rect(stats: Variant, lamps: bool) -> Rect2:
+	if not (stats is HudStats and is_instance_valid(stats) and (stats as HudStats).is_visible_in_tree()):
+		return Rect2()
+	var box := (stats as HudStats).content_rect()
+	var split := HudStats.NAME_Y + 12.0
+	if not lamps:
+		return Rect2(box.position, Vector2(box.size.x, split))
+	if (stats as HudStats).lamp_order().is_empty():
+		return Rect2()
+	return Rect2(box.position + Vector2(0, split), Vector2(box.size.x, box.size.y - split))
 
 
 func show_isla_ko() -> void:
@@ -148,6 +197,10 @@ func screen() -> Node:
 func _switch_to(node: Node) -> void:
 	if _screen:
 		_screen.queue_free()
+	if tutorial:  # never left open over another screen
+		tutorial.queue_free()
+		tutorial = null
+		get_tree().paused = false
 	_home = node if node.has_signal("talk_chosen") else null
 	_isla_ko = null
 	_screen = node

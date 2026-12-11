@@ -108,6 +108,49 @@ const PAUSE_TO_START := "Bumalik sa Simula"  # [Back to the start] (the start sc
 const PAUSE_SOUND_ON := "Tunog: Bukas"  # [Sound: On]
 const PAUSE_SOUND_OFF := "Tunog: Sarado"  # [Sound: Off]
 const PAUSE_SAVED := "Naka-save ang laro mo."  # [Your game is saved.]
+const PAUSE_HOW_TO := "Paano Maglaro"  # [How to play] opens the tutorial again (teacher check)
+
+# --- first-time tutorial: how the game works, shown once per player (teacher check) ---
+## Each step: a short title, one or two short lines (read aloud if the phone has a
+## Filipino voice), the picture drawn in the card (Tutorial) and the parts of the
+## screen it points at, if they are showing.
+const TUTORIAL_STEPS := [
+	{"id": "welcome", "title": "Maligayang pagdating!", "targets": [],
+		"text": "Ito ang Isla Tahanan. Ipapakita ko sa iyo kung paano maglaro."},
+		# [Welcome! This is Home Island. I will show you how to play.]
+	{"id": "walk", "title": "Maglakad at tumalon", "targets": ["joystick", "jump"],
+		"text": "Igalaw ang joystick para maglakad. Pindutin ang TALON para tumalon."},
+		# [Walk and jump. Move the joystick to walk. Press TALON to jump.]
+	{"id": "talk", "title": "Makipag-usap", "targets": [],
+		"text": "Lumapit sa tao o lugar. Pindutin ang bula para makipag-usap."},
+		# [Talk. Go near a person or place. Press the bubble to talk.]
+	{"id": "sail", "title": "Maglayag", "targets": [],
+		"text": "Pumunta sa daungan at pindutin ang Sakay. Maglayag papunta sa isla!"},
+		# [Sail. Go to the dock and press Sakay. Sail to an island!]
+	{"id": "answer", "title": "Piliin: r o d?", "targets": [],
+		"text": "Basahin ang pangungusap. Pindutin ang ROLYO kung r, o DAGIT kung d."},
+		# [Choose: r or d? Read the sentence. Press ROLYO for r, or DAGIT for d.]
+	{"id": "help", "title": "Subukan ulit", "targets": [],
+		"text": "Nakawala ang isda? Basahin ang tulong, saka subukan ulit!"},
+		# [Try again. Did the fish get away? Read the help, then try again!]
+	{"id": "coins", "title": "Barya at bituin", "targets": ["coins"],
+		"text": "Tamang sagot sa unang subok = barya at bituin. Ipunin ang barya para sa bangka!"},
+		# [Coins and bituin. A right answer on the first try = a coin and a bituin. Save coins for the boat!]
+	{"id": "lamps", "title": "Mga ilaw at medalya", "targets": ["lamps"],
+		"text": "Sindihan ang mga ilaw. Manalo sa paligsahan para sa medalya!"},
+		# [Lamps and medal. Light the lamps. Win the contest for the medal!]
+	{"id": "pause", "title": "Huminto", "targets": ["pause"],
+		"text": "Pindutin ito para huminto. Nandito rin ang Paano Maglaro kung gusto mo itong ulitin."},
+		# [Stop. Press this to stop. Paano Maglaro is here too if you want to see this again.]
+]
+const TUTORIAL_SKIP := "Laktawan"  # [Skip]
+const TUTORIAL_PREV := "Bumalik"  # [Go back]
+const TUTORIAL_NEXT := "Susunod"  # [Next]
+const TUTORIAL_DONE := "Maglaro na!"  # [Let's play!]
+const TUTORIAL_STEP := "%d / %d"  # step number out of all steps
+## The words inside the tutorial's pictures.
+const TUTORIAL_SAMPLE := "Masaya _in si Ana."  # [Ana is happy too.] the blank is r or d
+const TUTORIAL_HELP_SAMPLE := "Tingnan ang dulo!"  # [Look at the ending!]
 
 const SAIL_HINT := "Gamitin ang joystick para maglayag."  # [Use the joystick to sail.]
 const SAIL_DOCK_ASK := "Narito ka na sa %s. Dadaong ka ba?"  # [You are at %s. Will you dock?]
