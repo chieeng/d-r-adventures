@@ -420,11 +420,22 @@ def person_animations(arm):
         (10, pose(legs(70, 50, 100, 90), arms(60, 60, 50, 50, 20), spine=lean(10)), up(0.1)),
         (15, pose(legs(20, -20, 20, 40), arms(-30, 30, 70, 70)), still),
     ])
-    # duck (DAPA): low under the log, crawling a little
+    # duck (DAPA): drops flat on the tummy, crawls under the log on the elbows, gets up
+    # (plays once; the game times it to the move, scripts/screens/running_screen.gd)
+    flat = {"hips": lean(84), "spine": lean(-6), "head": lean(-62)}
+    crawl_a = pose(legs(4, -8, 70, 15), arms(115, 70, 95, 110, 14), **flat)
+    crawl_b = pose(legs(-8, 4, 15, 70), arms(70, 115, 110, 95, 14), **flat)
+    down = {"root": (0, 0.55, -0.385)}  # flat on the ground, back a little: the head stays near the spot
     add_action(arm, "duck", [
-        (1, pose(legs(85, 60, 120, 100), arms(80, 60, 30, 30), spine=lean(55), head=lean(-35)), up(-0.42)),
-        (7, pose(legs(60, 85, 100, 120), arms(60, 80, 30, 30), spine=lean(55), head=lean(-35)), up(-0.42)),
-        (13, pose(legs(85, 60, 120, 100), arms(80, 60, 30, 30), spine=lean(55), head=lean(-35)), up(-0.42)),
+        (1, pose(legs(30, 30, 45, 45), arms(30, 30, 40, 40), spine=lean(25), head=lean(-10)), up(-0.12)),
+        (4, pose(legs(20, 20, 60, 60), arms(120, 120, 50, 50, 14), hips=lean(60), spine=lean(5),
+                 head=lean(-45)), {"root": (0, 0.35, -0.34)}),
+        (7, crawl_a, down),
+        (11, crawl_b, down),
+        (15, crawl_a, down),
+        (18, pose(legs(40, 40, 85, 85), arms(110, 110, 60, 60, 14), hips=lean(55), spine=lean(0),
+                  head=lean(-40)), {"root": (0, 0.3, -0.3)}),
+        (21, pose(legs(30, 30, 45, 45), arms(30, 30, 40, 40), spine=lean(20), head=lean(-8)), up(-0.1)),
     ])
     # sit: on the raft or boat, legs out in front
     add_action(arm, "sit", [

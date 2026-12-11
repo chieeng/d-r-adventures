@@ -377,8 +377,8 @@ func _start_move(form: String, time: float) -> void:
 		_move_anim = "jump"
 		_child.play_once("jump", "run", 0.625 / time)  # the jump is 15 frames at 24 fps
 	else:
-		_move_anim = "duck"
-		_child.play("duck", 0.1)
+		_move_anim = "duck"  # drops flat, crawls under the log, gets up (plays once)
+		_child.play_once("duck", "run", _child.length("duck") / time)
 
 
 func _end_move() -> void:

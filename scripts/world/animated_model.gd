@@ -7,7 +7,7 @@ extends Node3D
 ##
 ## Most animations loop; the ones in ONCE play one time and then go back to `then`.
 
-const ONCE := ["cast", "reel", "jump", "oops", "happy"]
+const ONCE := ["cast", "reel", "jump", "duck", "oops", "happy"]
 const BLEND := 0.15
 
 ## The animation playing when the scene starts (e.g. "idle", "wave", "fly", "swim").
