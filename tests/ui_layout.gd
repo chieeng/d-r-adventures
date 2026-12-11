@@ -220,6 +220,7 @@ func _check_screens(shape: String, notch: Vector3) -> void:
 		await _frames(3)
 		await _check_corners(shape, notch, "%s (%s)" % [station[0], station[1]])
 		await _check_text_sizes("%s station" % station[0])
+		_check_board_small(shape, "%s (%s)" % [station[0], station[1]])
 
 
 func _check_corners(shape: String, notch: Vector3, where: String) -> void:
@@ -272,6 +273,22 @@ func _check_top_row(shape: String, where: String) -> void:
 	if balik:
 		check(absf(balik.get_global_rect().position.y - pause_top) < 1.0,
 				"%s: Balik lines up with the pause button on the %s" % [shape, where])
+
+
+## The contest lamp board stays small and see-through at the top left, out of the
+## middle where the word sign is, and is drawn behind the sign.
+func _check_board_small(shape: String, where: String) -> void:
+	var screen: Node = _main.screen()
+	var board = screen.get("_board")
+	if board == null:
+		return
+	var view := root.get_visible_rect().size
+	var rect: Rect2 = board.get_global_rect()
+	check(rect.end.x < view.x * 0.42, "%s: the lamp board keeps out of the middle on %s (%s)" % [shape, where, rect])
+	check(rect.end.y < 220.0, "%s: the lamp board is short on %s (%s)" % [shape, where, rect])
+	var style: StyleBoxFlat = board.get_theme_stylebox("panel")
+	check(style.bg_color.a < 0.8, "%s: the lamp board is see-through on %s" % [shape, where])
+	check(board.get_index() < screen._sign.get_index(), "%s: the word sign draws over the lamp board on %s" % [shape, where])
 
 
 func _find_stats(node: Node) -> HudStats:
