@@ -168,6 +168,11 @@ func _walk_cards(t: CanvasLayer, shape: String) -> void:
 		for rect: Rect2 in rects:
 			check(rect.has_area() and view.intersects(rect), "the part is on the screen: " + where)
 			check(not card.intersects(rect), "the card does not cover the part: " + where)
+		check(t.pointers.get_index() > t.card.get_index(), "the arrows draw over the card: " + where)
+		for arrow: PackedVector2Array in t.arrows():
+			var tail: Vector2 = (arrow[3] + arrow[4]) / 2.0
+			check(not card.has_point(arrow[0]) and not card.has_point(tail), "the whole arrow is outside the card: " + where)
+			check(view.has_point(arrow[0]) and view.has_point(tail), "the arrow is on the screen: " + where)
 		for b: Button in [t.skip_button, t.prev_button, t.next_button]:
 			if b.visible:
 				check(b.size.y >= 64 and view.encloses(b.get_global_rect()), "%s is big and on the screen: %s" % [b.text, where])

@@ -5,7 +5,8 @@ extends CanvasLayer
 ## two short lines and big buttons: Laktawan (skip), Bumalik (back), Susunod (next) and,
 ## on the last card, Maglaro na! [Let's play!]. When a card is about a part of the screen
 ## that is showing (the joystick and TALON, the coins box, the lamps, the pause button),
-## the rest of the screen dims and a gold ring and arrow point at it.
+## the rest of the screen dims and a gold ring and arrow point at it. The arrows draw
+## over the card, and the card keeps ARROW_ROOM away from the part so they show whole.
 ## The line is read aloud when the phone has a Filipino voice (Speech); the speaker
 ## button reads it again.
 ##
@@ -22,6 +23,9 @@ const CARD_WIDTH := 640.0
 const PICTURE := Vector2(592, 170)
 const MARGIN := 24.0         ## from the screen edges and from a pointed-at part
 const RING_PAD := 12.0       ## the gold ring is this far outside the part it points at
+## The card keeps this far from a part it points at, so the arrow between them shows whole.
+const ARROW_ROOM := 84.0
+const ARROW_LENGTH := 60.0
 const DIM := Color(0, 0, 0, 0.55)
 const RING := Color(1.0, 0.82, 0.2)
 const BUTTON_HEIGHT := 72.0
@@ -39,8 +43,9 @@ const INK := Color(0.1, 0.2, 0.3)
 var targets := {}
 var step := 0
 
-var shade: Control           ## full screen: dims, rings the parts, takes every tap
+var shade: Control           ## full screen: dims the screen, takes every tap
 var card: PanelContainer
+var pointers: Control        ## over the card: the gold rings and arrows
 var title_label: Label
 var count_label: Label
 var picture: Control
@@ -83,7 +88,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	shade.queue_redraw()  # the ring and arrow bob
+	pointers.queue_redraw()  # the arrow bobs
 
 
 func current() -> Dictionary:
@@ -173,6 +178,13 @@ func _build() -> void:
 	card.name = "Card"
 	card.custom_minimum_size.x = CARD_WIDTH
 	shade.add_child(card)
+	# Drawn after the card, so an arrow is never hidden behind it.
+	pointers = Control.new()
+	pointers.name = "Pointers"
+	pointers.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pointers.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pointers.draw.connect(_draw_pointers)
+	shade.add_child(pointers)
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 10)
 	card.add_child(rows)
@@ -261,45 +273,71 @@ func _place_card() -> void:
 		at = at.clamp(Vector2.ZERO, (view - size).max(Vector2.ZERO))
 		var overlap := 0.0
 		for rect in rects:
-			overlap += Rect2(at, size).intersection(rect.grow(MARGIN / 2.0)).get_area()
+			overlap += Rect2(at, size).intersection(rect.grow(ARROW_ROOM)).get_area()
 		if overlap < best_overlap - 0.5:
 			best_overlap = overlap
 			best = at
 		if overlap == 0.0:
 			break
 	card.position = best
+	pointers.queue_redraw()
 
 
-## Dims the screen around the parts the card points at, and draws a gold ring and a
-## bobbing arrow at each.
+## Dims the screen around the parts the card points at.
 func _draw_shade() -> void:
-	var view := shade.get_viewport_rect().size
-	var rects := target_rects()
-	_draw_dim(Rect2(Vector2.ZERO, view), rects)
-	var bob := sin(_time * 4.0) * 8.0
+	_draw_dim(Rect2(Vector2.ZERO, shade.get_viewport_rect().size), target_rects())
+
+
+## The arrow at each part, from the card's side: [tip, ..., tail], on the screen.
+func arrows() -> Array[PackedVector2Array]:
+	var list: Array[PackedVector2Array] = []
+	var bob := sin(_time * 4.0) * 6.0
 	var card_centre := card.position + card.size / 2.0
-	for rect in rects:
+	var card_rect := Rect2(card.position, card.size)
+	var view := Rect2(Vector2.ZERO, shade.get_viewport_rect().size)
+	for rect in target_rects():
+		# From the card's side if the arrow fits there, else from above, below or a side
+		# (where the card does not cover it).
+		var ways: Array[Vector2] = [(rect.get_center() - card_centre).normalized(),
+				Vector2.DOWN, Vector2.UP, Vector2.RIGHT, Vector2.LEFT]
+		var arrow := PackedVector2Array()
+		for to_part in ways:
+			if to_part == Vector2.ZERO:
+				continue
+			arrow = _arrow(rect, to_part, bob)
+			var tail := (arrow[3] + arrow[4]) / 2.0
+			if not card_rect.grow(4.0).has_point(tail) and not card_rect.has_point(arrow[0]) \
+					and view.has_point(tail) and view.has_point(arrow[0]):
+				break
+		list.append(arrow)
+	return list
+
+
+## An arrow ending just outside `rect`, coming in the direction `to_part`.
+static func _arrow(rect: Rect2, to_part: Vector2, bob: float) -> PackedVector2Array:
+	var tip := _edge_point(rect, -to_part) - to_part * (6.0 + bob)
+	var side := to_part.orthogonal()
+	var back := tip - to_part * (ARROW_LENGTH * 0.55)
+	var tail := tip - to_part * ARROW_LENGTH
+	return PackedVector2Array([tip, back + side * 24.0, back + side * 9.0,
+			tail + side * 9.0, tail - side * 9.0, back - side * 9.0, back - side * 24.0])
+
+
+## A gold ring round each part and a bobbing arrow pointing at it, over the card.
+func _draw_pointers() -> void:
+	for rect in target_rects():
 		var style := StyleBoxFlat.new()
 		style.draw_center = false
 		style.border_color = RING
 		style.set_border_width_all(6)
 		style.set_corner_radius_all(int(minf(rect.size.x, rect.size.y) / 2.0))
 		style.anti_aliasing = true
-		shade.draw_style_box(style, rect)
-		# The arrow sits between the card and the part, pointing at the part.
-		var to_part := (rect.get_center() - card_centre).normalized()
-		if to_part == Vector2.ZERO:
-			to_part = Vector2.DOWN
-		var tip := _edge_point(rect, -to_part) - to_part * (10.0 + bob)
-		var side := to_part.orthogonal()
-		var back := tip - to_part * 44.0
-		var arrow := PackedVector2Array([tip, back + side * 26.0, back + side * 10.0,
-				back - to_part * 30.0 + side * 10.0, back - to_part * 30.0 - side * 10.0,
-				back - side * 10.0, back - side * 26.0])
-		shade.draw_colored_polygon(arrow, RING)
+		pointers.draw_style_box(style, rect)
+	for arrow in arrows():
+		pointers.draw_colored_polygon(arrow, RING)
 		var rim := arrow.duplicate()
 		rim.append(arrow[0])
-		shade.draw_polyline(rim, INK, 3.0, true)
+		pointers.draw_polyline(rim, INK, 3.0, true)
 
 
 ## Fills `area` with DIM except the `holes` (the grid between every hole edge).
