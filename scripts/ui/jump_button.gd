@@ -23,6 +23,7 @@ func _ready() -> void:
 	offset_top = -MARGIN - DIAMETER
 	offset_right = -MARGIN
 	offset_bottom = -MARGIN
+	SafeArea.keep_inside(self)  # clear of a notch or rounded corner on the phone
 	mouse_filter = Control.MOUSE_FILTER_IGNORE  # touches are read in _input
 
 
@@ -82,7 +83,7 @@ func _draw() -> void:
 		tip, tip + Vector2(34, 34), tip + Vector2(14, 34), tip + Vector2(14, 62),
 		tip + Vector2(-14, 62), tip + Vector2(-14, 34), tip + Vector2(-34, 34)])
 	draw_colored_polygon(arrow, Color.WHITE)
-	var font := ThemeDB.fallback_font
+	var font := get_theme_default_font()
 	var font_size := 36
 	var text := Texts.JUMP_BUTTON
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x

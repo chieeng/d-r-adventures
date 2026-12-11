@@ -431,19 +431,21 @@ func _build_ui() -> void:
 	_stats = stats
 
 	var top := HBoxContainer.new()
-	top.position = Vector2(16, 16)
+	top.position = Vector2(16, UiKit.TOP_ROW)  # level with the coins box and pause
 	top.add_theme_constant_override("separation", 16)
 	var back := UiKit.button(Texts.BACK, UiKit.BACK_COLOR, 140)
 	back.pressed.connect(func() -> void: finished.emit(_pass_message))
 	top.add_child(back)
-	var title := UiKit.label(Texts.STATION_TITLES.get(station_id, IslandScreen.STATION_NAMES.get(station_id, station_id)), 34, Color.WHITE)
+	var title := UiKit.label(Texts.STATION_TITLES.get(station_id, IslandScreen.STATION_NAMES.get(station_id, station_id)), UiKit.TEXT_TITLE, Color.WHITE)
 	title.add_theme_color_override("font_outline_color", Color(0.1, 0.2, 0.3))
 	title.add_theme_constant_override("outline_size", 8)
 	top.add_child(title)
 	_ui.add_child(top)
+	SafeArea.keep_inside(top)  # Balik and the title clear of a notch on the phone
 	_progress = ProgressRow.new()  # 8 fish that fill, not "Tama sa huling 10: 5/8"
 	_progress.position = Vector2(20, 96)
 	_ui.add_child(_progress)
+	SafeArea.keep_inside(_progress)
 
 	# The word before, on a wooden sign over the fish (help: the ending glows).
 	_sign = Plank.new()
@@ -482,7 +484,7 @@ func _build_ui() -> void:
 	_feedback_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_feedback_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_feedback_panel.custom_minimum_size = Vector2(620, 0)
-	_feedback = UiKit.label("", 24, UiKit.TEXT_COLOR, true)
+	_feedback = UiKit.label("", UiKit.TEXT_BODY, UiKit.TEXT_COLOR, true)
 	_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_feedback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_feedback_panel.add_child(_feedback)
@@ -501,6 +503,7 @@ func _build_ui() -> void:
 		b.offset_top = -14 - MoveButton.SIZE.y
 		b.offset_bottom = -14
 		b.pressed.connect(_on_move.bind(form))
+		SafeArea.keep_inside(b)
 		b.hide()
 		_ui.add_child(b)
 		_move_buttons[form] = b
