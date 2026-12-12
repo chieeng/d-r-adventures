@@ -4,8 +4,8 @@ render_mode cull_back;
 // catch the light, with lighter crests; the surface itself stays flat for the game.
 // Kept cheap for phones: three waves, and their slopes worked out directly (no extra samples).
 
-uniform vec4 deep : source_color = vec4(0.13, 0.5, 0.72, 1.0);
-uniform vec4 crest : source_color = vec4(0.36, 0.7, 0.88, 1.0);
+uniform vec4 deep : source_color = vec4(0.14, 0.42, 0.56, 1.0);
+uniform vec4 crest : source_color = vec4(0.34, 0.6, 0.7, 1.0);
 uniform float roughness = 0.35;
 uniform float specular = 0.2;
 uniform float wave_scale = 1.0;   // bigger = longer waves

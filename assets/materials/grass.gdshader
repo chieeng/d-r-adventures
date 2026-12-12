@@ -8,9 +8,9 @@ render_mode cull_disabled, shadows_disabled;
 // camera looks towards the sun through them. Far from the camera the clumps sink away.
 
 uniform bool flower = false;
-uniform vec3 stem : source_color = vec3(0.34, 0.58, 0.20);
-uniform vec3 tip_sun : source_color = vec3(0.86, 0.93, 0.42);   // sunlit tips
-uniform vec3 tip_cool : source_color = vec3(0.50, 0.78, 0.30);  // tips in the greener patches
+uniform vec3 stem : source_color = vec3(0.30, 0.48, 0.22);
+uniform vec3 tip_sun : source_color = vec3(0.74, 0.78, 0.45);   // sunlit tips
+uniform vec3 tip_cool : source_color = vec3(0.42, 0.60, 0.32);  // tips in the greener patches
 uniform float sway = 0.12;
 uniform float fade_start = 16.0;
 uniform float fade_end = 24.0;
@@ -52,7 +52,7 @@ void fragment() {
 		ALBEDO = petal > 0.5 ? ground : srgb_to_linear(stem) * mix(0.75, 1.0, tip);
 	} else {
 		vec3 top = srgb_to_linear(mix(tip_cool, tip_sun, patch));
-		ALBEDO = mix(ground, top, smoothstep(0.15, 1.0, tip) * 0.85);
+		ALBEDO = mix(ground, top, smoothstep(0.15, 1.0, tip) * 0.7);
 	}
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;

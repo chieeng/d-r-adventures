@@ -16,8 +16,8 @@ const FLOWER_COLOURS := [Color(1.0, 0.86, 0.25), Color(1.0, 0.97, 0.92), Color(0
 ## Two bands round the camera: a dense one close by and a lighter one of bigger clumps
 ## further out (both sink away at their edge). Phones get less of both (PHONE).
 const PHONE := 0.45
-const NEAR_DENSITY := 7.0   ## clumps per square metre
-const FAR_DENSITY := 1.6
+const NEAR_DENSITY := 3.6   ## clumps per square metre (open ground reads calmer than a carpet)
+const FAR_DENSITY := 0.9
 const NEAR_REACH := 11.0    ## metres
 const FAR_REACH := 24.0
 
@@ -156,7 +156,7 @@ static func _clump_mesh(flower: bool, size: float) -> ArrayMesh:
 		var angle := TAU * i / blades + rng.randf_range(-0.3, 0.3)
 		var out := Vector3(cos(angle), 0, sin(angle)) * rng.randf_range(0.02, 0.26) * size
 		var face := Vector3(-sin(angle + 1.3), 0, cos(angle + 1.3))
-		var tall := rng.randf_range(0.26, 0.5) * size * (1.2 if flower else 1.0)
+		var tall := rng.randf_range(0.2, 0.38) * size * (1.2 if flower else 1.0)
 		var width := (0.012 if flower else 0.032) * size
 		var lean := (out.normalized() * 0.35 + Vector3(rng.randf_range(-0.15, 0.15), 0, rng.randf_range(-0.15, 0.15))) * tall
 		var tip := out + lean + Vector3(0, tall, 0)
