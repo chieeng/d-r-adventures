@@ -1110,7 +1110,7 @@ func test_running_pieces() -> void:
 	check(RunProps.LOG_HEIGHT > 1.0 and RunProps.LOG_HEIGHT < 1.8, "the log is at a child's head height")
 	var parrot := RunProps.parrot()
 	check(AnimatedModel.find_animation_player(parrot) != null, "the loro is the animated Blender model")
-	for node: Node in [gate, stream, log_piece, parrot, RunProps.coconut()]:
+	for node: Node in [gate, stream, log_piece, parrot, RunProps.coin()]:
 		node.free()
 
 

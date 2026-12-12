@@ -199,6 +199,15 @@ func target_area() -> String:
 	return last
 
 
+## Adds coins picked up in a game (the coins on Isla Loro's road), saves and tells the HUD.
+## Nothing before sign-in.
+func add_coins(amount: int) -> void:
+	if not is_signed_in() or amount <= 0:
+		return
+	current.coins = coins() + amount
+	notify_changed()
+
+
 ## Signals the HUD after a change made outside Store.answer (boat, shirt).
 func notify_changed() -> void:
 	save()

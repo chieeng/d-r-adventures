@@ -9,7 +9,8 @@ extends Node3D
 ## Nothing ends the run: a wrong move makes the child bump into the stream or log and step
 ## back, the mist lifts so the gate is seen, and the learner chooses again. There is no
 ## time pressure: the child slows and jogs in place before the gate until a move is chosen.
-## Only the move is scored; changing lanes (swipe or the arrow keys) and coconuts are for fun.
+## Only the move is scored; changing lanes (swipe or the arrow keys) is for fun, and each
+## coin on the road adds a coin to the learner's coins (Store.add_coins).
 ## Help (from the Trainer, capped at 2 here): 2 = clear air, the stream or log is seen
 ## and the ending glows; 1 = light mist, the ending glows; 0 = full mist, the sign only.
 ## About 30% of the sentences are din/rin review (data/areas.json "review_share"); the
@@ -46,7 +47,8 @@ const SENTENCE_FONT := 32  ## the news in the bottom bubble
 const SENTENCE_WIDTH := 600.0
 const SENTENCE_WORD_COLOUR := "#c62f28"  ## the d/r word: FishLook's red, darker on the cream bubble
 const BEHIND_FREE := 12.0  ## pieces this far behind the child (past the camera) are freed
-const COCONUT_REACH := 0.8
+const COIN_REACH := 0.8
+const COIN_SPIN := 3.0  ## turns of the coins, in radians a second
 const NEWS_SHOWN_UNTIL := 12.0  ## the last sentence hides when the child is this near the next stop
 const MIST_COLOUR := Color(0.88, 0.92, 0.94)
 const SKY := Color(0.45, 0.75, 0.92)
@@ -61,7 +63,7 @@ var state := State.RUNNING
 var track_z := 0.0  ## how far along the run the child is (negative ahead; see RunRoute)
 var instant := false  ## tests: moves finish at once instead of playing
 var lane := 1         ## 0 left, 1 middle, 2 right
-var coconuts := 0     ## picked up this run (for fun; never saved or scored)
+var coins := 0        ## picked up this run (each adds a coin to the HUD; never scored)
 
 var _trainer: Trainer
 var _shown: Dictionary = {}
@@ -79,10 +81,10 @@ var _obstacle_z := 0.0
 var _route: RunRoute
 var _camera_ready := false
 var _move_anim := ""  ## the leap, duck or stumble playing now ("" = run / idle by state)
-var _coconuts: Array[Node3D] = []
+var _coins: Array[Node3D] = []
 var _press_at := Vector2.ZERO
 var _rng := RandomNumberGenerator.new()
-var _track: Node3D   ## gates, obstacles and coconuts (freed once behind)
+var _track: Node3D   ## gates, obstacles and coins (freed once behind)
 var _parrot: Node3D
 var _mist_tween: Tween
 var _sign_from_z := INF  ## the next gate's sign waits until the child is here (the last gate is behind the camera)
@@ -158,7 +160,8 @@ func _process(delta: float) -> void:
 	if _move_anim.is_empty():
 		_child.play(_body_animation())
 	_free_behind()
-	_pick_coconuts()
+	_spin_coins(delta)
+	_pick_coins()
 	_fly_parrot()
 	_drift_mist()
 	_follow_camera(delta)
@@ -209,7 +212,7 @@ func start_gate() -> bool:
 	_sign.visible = track_z <= _sign_from_z
 	if _sign.visible:
 		_show_move_buttons()
-	_add_coconuts()
+	_add_coins()
 	_started_ms = Time.get_ticks_msec()
 	state = State.RUNNING
 	return true
@@ -519,18 +522,18 @@ func _add_scenery() -> void:
 		holder.add_child(piece)
 
 
-## Puts a gate, an obstacle or a coconut on the road at a track z (`tilt`: lies along a
+## Puts a gate, an obstacle or a coin on the road at a track z (`tilt`: lies along a
 ## slope, for the stream).
 func _put_on_road(node: Node3D, at_z: float, side := 0.0, tilt := false) -> void:
 	node.transform = _route.frame(at_z, side, 0.0, tilt)
 	node.set_meta("track_z", at_z)
 
 
-## Gates, obstacles and coconuts left behind the camera are freed.
+## Gates, obstacles and coins left behind the camera are freed.
 func _free_behind() -> void:
 	for node in _track.get_children():
 		if float(node.get_meta("track_z", track_z)) > track_z + BEHIND_FREE:
-			_coconuts.erase(node)
+			_coins.erase(node)
 			node.queue_free()
 
 
@@ -541,27 +544,41 @@ func _place_child() -> void:
 	_child.transform = place
 
 
-## Two or three coconuts on random lanes between the child and the gate (for fun).
-func _add_coconuts() -> void:
+## Two or three coins on random lanes between the child and the gate.
+func _add_coins() -> void:
 	for i in _rng.randi_range(2, 3):
-		var nut := RunProps.coconut()
+		var coin := RunProps.coin()
 		var x := RunLook.lane_x(_rng.randi_range(0, 2))
-		_put_on_road(nut, track_z - 8.0 - i * 6.0, x)
-		nut.set_meta("lane_x", x)
-		_track.add_child(nut)
-		_coconuts.append(nut)
+		_put_on_road(coin, track_z - 8.0 - i * 6.0, x)
+		coin.set_meta("lane_x", x)
+		coin.get_node("Spin").rotation.y = _rng.randf() * TAU
+		_track.add_child(coin)
+		_coins.append(coin)
 
 
-func _pick_coconuts() -> void:
-	for nut: Node3D in _coconuts.duplicate():
-		if absf(float(nut.get_meta("track_z")) - track_z) < COCONUT_REACH \
-				and absf(float(nut.get_meta("lane_x")) - _lane_x) < COCONUT_REACH:
-			_coconuts.erase(nut)
-			coconuts += 1
-			var tween := nut.create_tween()
-			tween.tween_property(nut, "position", nut.position + Vector3.UP * 1.8, 0.25)
-			tween.parallel().tween_property(nut, "scale", Vector3.ONE * 0.1, 0.25)
-			tween.tween_callback(nut.queue_free)
+func _spin_coins(delta: float) -> void:
+	for coin: Node3D in _coins:
+		coin.get_node("Spin").rotate_y(COIN_SPIN * delta)
+
+
+## A coin the child runs through jumps up, shrinks and chimes, flies to the HUD's coins
+## and is added to the learner's coins (saved).
+func _pick_coins() -> void:
+	for coin: Node3D in _coins.duplicate():
+		if absf(float(coin.get_meta("track_z")) - track_z) < COIN_REACH \
+				and absf(float(coin.get_meta("lane_x")) - _lane_x) < COIN_REACH:
+			_coins.erase(coin)
+			coins += 1
+			Sfx.play(self, "coin")
+			var spin: Node3D = coin.get_node("Spin")
+			if _camera and _ui and not _camera.is_position_behind(spin.global_position):
+				Juice.fly_rewards(_ui, _camera.unproject_position(spin.global_position), _stats, 1, 0)
+			Store.add_coins(1)
+			var tween := coin.create_tween().set_parallel()
+			tween.tween_property(spin, "position", spin.position + Vector3.UP * 1.8, 0.3)
+			tween.tween_property(spin, "scale", Vector3.ONE * 0.1, 0.3)
+			tween.tween_property(spin, "rotation:y", spin.rotation.y + TAU * 2, 0.3)
+			tween.chain().tween_callback(coin.queue_free)
 
 
 ## The loro flies ahead of the child, bobbing (its own animation flaps the wings).

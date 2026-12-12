@@ -7,7 +7,7 @@ extends RefCounted
 ##   gate     two bamboo posts and a crossbar with a sign board (the word is drawn in 2D)
 ##   stream   water across the whole path, with stones on its banks -> RAGASA (leap)
 ##   log      a log at head height on two forked posts               -> DAPA (duck)
-##   coconut  a coconut on a lane (for fun, never scored)
+##   coin     a gold coin on a lane (adds to the learner's coins, never scored)
 ##   parrot   the loro that flies ahead of the messenger
 
 const BAMBOO := Color(0.8, 0.66, 0.36)
@@ -18,7 +18,9 @@ const WATER_LIGHT := Color(0.6, 0.86, 0.95)
 const STONE := Color(0.6, 0.6, 0.58)
 const BARK := Color(0.45, 0.3, 0.17)
 const BARK_END := Color(0.78, 0.62, 0.4)
-const COCONUT := Color(0.42, 0.27, 0.13)
+const GOLD := Color(1.0, 0.78, 0.16)
+const GOLD_DARK := Color(0.86, 0.58, 0.08)
+const GOLD_LIGHT := Color(1.0, 0.93, 0.55)
 const PARROT_GREEN := Color(0.2, 0.68, 0.3)
 const PARROT_RED := Color(0.86, 0.22, 0.2)
 const PARROT_BLUE := Color(0.2, 0.42, 0.85)
@@ -30,6 +32,7 @@ const SIGN_AT := Vector3(0, 2.75, 0)  ## the middle of the gate's board, where t
 const LOG_HEIGHT := 1.35    ## the log's middle: a standing child hits it, a ducking child passes
 const STREAM_DEPTH := 1.8   ## along the path
 const OBSTACLE_GAP := 2.0   ## the stream or log lies this far past the gate
+const COIN_HEIGHT := 0.8    ## the coin's middle above the path (a running child runs through it)
 
 
 static func flat(colour: Color) -> StandardMaterial3D:
@@ -137,13 +140,25 @@ static func obstacle(kind: String) -> Node3D:
 	return stream() if kind == RunLook.STREAM else fallen_log()
 
 
-static func coconut() -> Node3D:
+## A gold coin standing on its edge, floating over a lane (the screen spins it). Its
+## "Coin" child turns; the root stays on the road.
+static func coin() -> Node3D:
 	var c := Node3D.new()
-	c.name = "Coconut"
-	var nut := _piece(_ball(0.3, 8), COCONUT, Vector3(0, 0.3, 0), c)
-	nut.scale = Vector3(1.0, 0.92, 1.0)
-	for i in 3:  # the three eyes
-		_piece(_ball(0.05, 4), Color(0.2, 0.12, 0.05), Vector3(-0.08 + i * 0.08, 0.5, 0.2), c)
+	c.name = "Coin"
+	var spin := Node3D.new()
+	spin.name = "Spin"
+	spin.position = Vector3(0, COIN_HEIGHT, 0)
+	c.add_child(spin)
+	var disc := _piece(_pole(0.46, 0.12), GOLD_DARK, Vector3.ZERO, spin)  # the rim
+	disc.rotation_degrees.x = 90
+	(disc.mesh as CylinderMesh).bottom_radius = 0.46
+	(disc.mesh as CylinderMesh).radial_segments = 16
+	for side: float in [-1.0, 1.0]:  # the raised face on both sides, with a shiny bar
+		var face := _piece(_pole(0.36, 0.02), GOLD, Vector3(0, 0, 0.06 * side), spin)
+		face.rotation_degrees.x = 90
+		(face.mesh as CylinderMesh).bottom_radius = 0.36
+		(face.mesh as CylinderMesh).radial_segments = 16
+		_piece(_box(Vector3(0.1, 0.4, 0.02)), GOLD_LIGHT, Vector3(0, 0, 0.075 * side), spin)
 	return c
 
 

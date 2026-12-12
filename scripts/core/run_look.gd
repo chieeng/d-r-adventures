@@ -12,7 +12,7 @@ extends RefCounted
 ##   1 = light mist: only the sign is seen, its ending still glows
 ##   0 = full mist: only the sign, no glow (the contest)
 ## After a miss the mist lifts at that gate, so the learner sees what stopped them.
-## Only the move is scored; lane changes and coconuts are for fun.
+## Only the move is scored; lane changes are for fun; road coins add to the learner's coins.
 ## Kept apart from RunningScreen so the tests can check it without the Store autoload.
 
 const STREAM := "stream"
