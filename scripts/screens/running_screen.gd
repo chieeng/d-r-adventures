@@ -238,9 +238,13 @@ func arrive() -> void:
 		state = State.WAITING
 
 
-## One lane to the left (-1) or right (+1). For fun only.
+## One lane to the left (-1) or right (+1). For fun only. A whoosh plays when the child
+## really moves (none at the edge of the road), a touch higher to the right.
 func change_lane(step: int) -> void:
+	var was := lane
 	lane = clampi(lane + step, 0, RunLook.LANES.size() - 1)
+	if lane != was:
+		Sfx.play(self, "run_swipe", 0.05, 1.06 if step > 0 else 0.94)
 
 
 ## Leaves after a pass (the Susunod button).
@@ -396,17 +400,23 @@ func _body_animation() -> String:
 	return "run"
 
 
-## The leap (r form) or the duck (d form) starts, timed to last `time` seconds.
+## The leap (r form) or the duck (d form) starts, timed to last `time` seconds, with its
+## sound: a springy leap (run_jump) or a sliding drop to the ground (run_slide).
 func _start_move(form: String, time: float) -> void:
 	if form == RuleEngine.FORM_R:
 		_move_anim = "jump"
 		_child.play_once("jump", "run", 0.625 / time)  # the jump is 15 frames at 24 fps
+		Sfx.play(self, "run_jump", 0.04)
 	else:
 		_move_anim = "duck"  # drops flat, crawls under the log, gets up (plays once)
 		_child.play_once("duck", "run", _child.length("duck") / time)
+		Sfx.play(self, "run_slide", 0.04)
 
 
+## The leap or duck is over; after a leap over the stream the child lands with a thump.
 func _end_move() -> void:
+	if _move_anim == "jump":
+		Sfx.play(self, "land", 0.06)
 	_move_anim = ""
 
 
