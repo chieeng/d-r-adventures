@@ -2,7 +2,8 @@ extends SceneTree
 ## Automated play-through of the wired game: start screen -> home island -> Maglayag ->
 ## sail to Isla Bukal -> win Pampang, Palengke (Aling Nena's stall) and the kapitan's contest -> back home -> Mang Ambo
 ## builds the boat -> sail past the buoys to Isla Loro -> win Takbo (the messenger's run)
-## and Isla Loro's Paligsahan (the run in full mist). Uses its own profile and log
+## and Isla Loro's Paligsahan (the run in full mist) -> sail on to Isla Kabibe (the 3rd
+## island, dito/rito and diyan/riyan in the fishing game) and win its three stations. Uses its own profile and log
 ## files, never the learners' ones. Run from the project folder:
 ##   godot --headless --path . -s res://tests/smoke_play.gd
 
@@ -246,6 +247,7 @@ func _run() -> void:
 	check(_main.screen().has_node("Bangka") and not _main.screen().get_node("Raft").visible,
 		"the bangka waits at Isla Loro's dock, not the raft")
 	await _play_isla_loro(store)
+	await _play_isla_kabibe(store)
 
 	var saved := FileAccess.get_file_as_string("user://smoke_profiles.json")
 	check(saved.contains("\"boat\": true"), "boat saved")
@@ -379,10 +381,75 @@ func _play_isla_loro(store: Node) -> void:
 		gates += 1
 	check(won and store.current.areas.daw_raw.mastered, "Isla Loro's medal won (%d gates)" % gates)
 	check(contest.medal_on_child(), "the medal hangs on the child")
-	check_eq(contest._pass_message, Texts.AREA_MASTERED_LAST, "no next island to open yet")
+	check_eq(contest._pass_message, Texts.AREA_MASTERED, "Isla Loro's medal opens the next island")
+	check(store.current.areas.dito_diyan.unlocked, "Isla Kabibe unlocked")
 	contest.next()
 	await _frames(2)
 	check(_is(_main.screen(), "island_screen"), "back to Isla Loro's hub after the medal")
+
+## Isla Kabibe, the 3rd island (REQ-301): from Isla Loro's hub back to sea, dock at its
+## ring, then Pampang, Palengke and the Paligsahan in the fishing game with dito/rito
+## and diyan/riyan (plus review sentences of the earlier islands), played to the medal.
+func _play_isla_kabibe(store: Node) -> void:
+	_main.screen().to_sea.emit()
+	await _frames(2)
+	var sea: Node = _main.screen()
+	check(sea._island_state("dito_diyan") == "open", "Isla Kabibe is open at sea after Isla Loro's medal")
+	var names: Array = []
+	for island: Dictionary in sea._islands:
+		names.append(island.name)
+	check(names.has("Isla Kabibe") and not names.has("Isla 3") and names.has("Isla 4"),
+		"the sea shows Isla Kabibe in Isla 3's place, Isla 4 still to come (%s)" % [names])
+	sea.place_at("dito_diyan")
+	await _frames(3)
+	check(sea._hud.talk_panel.visible, "docking question at Isla Kabibe")
+	sea._hud.talk_panel._answer(true)
+	await _frames(2)
+	var hub: Node = _main.screen()
+	check(_is(hub, "island_screen") and hub.area_id == "dito_diyan", "docked at Isla Kabibe")
+	check_eq(hub.sign_of("pampang"), "next", "Isla Kabibe: Mang Tibo has the \"!\" sign")
+	var pairs := {}
+	var review := 0
+	for station_id in ["pampang", "palengke", "paligsahan"]:
+		_main.screen().station_chosen.emit(station_id)
+		await _frames(2)
+		var station: Node = _main.screen()
+		var market := _is(station, "palengke_screen")
+		var contest := _is(station, "contest_screen")
+		check(market == (station_id == "palengke") and contest == (station_id == "paligsahan"),
+			"Isla Kabibe: %s opens the right scene" % station_id)
+		var rounds := 0
+		while station._pass_message.is_empty() and rounds < 400:
+			if market:
+				var offered: Dictionary = station.current_round()
+				if offered.shown_form == offered.answer:
+					station.keep()
+				else:
+					station.throw_back()
+					station.choose(offered.answer)
+			else:
+				station.cast()
+				var shown: Dictionary = station.current_round()
+				pairs[shown.pair] = true
+				if bool(shown.get("is_review", false)):
+					review += 1
+				station.choose(shown.answer)
+			if station._pass_message.is_empty():
+				station.next()
+			rounds += 1
+			if rounds % 20 == 0:
+				await _frames(1)
+		check(not station._pass_message.is_empty(), "Isla Kabibe: %s passed (%d rounds)" % [station_id, rounds])
+		if contest:
+			check(station._feedback.text.contains(Texts.CONTEST_MEDAL % "Isla Kabibe"), "Isla Kabibe: the kapitan gives its medal")
+			check_eq(station._pass_message, Texts.AREA_MASTERED_LAST, "no island after Isla Kabibe is built yet")
+		station.next()
+		await _frames(2)
+		check(_is(_main.screen(), "island_screen"), "back to Isla Kabibe's hub after " + station_id)
+	check(store.current.areas.dito_diyan.mastered, "Isla Kabibe medal")
+	check(pairs.has("dito_rito") and pairs.has("diyan_riyan"), "Isla Kabibe plays both dito/rito and diyan/riyan (%s)" % [pairs.keys()])
+	check(review > 0, "Isla Kabibe mixes in review sentences from the earlier islands (%d)" % review)
+
 
 ## Palengke's first fish: a wrong call first, then the way it is meant to be landed.
 ## A fresh fish: IBALIK still works (the move then answers). A fish that is not fresh:

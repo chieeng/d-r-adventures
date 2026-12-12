@@ -1,14 +1,16 @@
 extends SceneTree
 ## Islands open one by one: at the start only Isla Tahanan and Isla Bukal; Isla Loro
-## after the Isla Bukal medal (its Paligsahan, the mastery gate); Isla 3 and Isla 4 are
-## not built, so they stay locked. A locked island shows a padlock at sea and on the home
+## after the Isla Bukal medal (its Paligsahan, the mastery gate); Isla Kabibe (the 3rd
+## island) after the Isla Loro medal; Isla 4 and the review island are not built, so
+## they stay locked. A locked island shows a padlock at sea and on the home
 ## signpost, and sailing to it says what to finish first. TEST codes and the debug
 ## setting open everything for the team.
 ## Run from the project folder:
 ##   godot --headless --path . -s res://tests/island_lock.gd
 ## (The Store autoload is reached through the tree: this script compiles before it exists.)
 
-const PLANNED: Array[String] = ["Isla 3", "Isla 4", "Isla ng Balik-aral"]
+## SailScreen.planned_names(3): the islands still to come after the three built ones.
+const PLANNED: Array[String] = ["Isla 4", "Isla ng Balik-aral"]
 
 var _failures: Array[String] = []
 var _checks := 0
@@ -44,14 +46,19 @@ func _test_rule() -> void:
 	_check(not _store.is_area_open("daw_raw"), "Isla Loro is locked at the start")
 	_check(_store.make_trainer("daw_raw", "takbo") == null, "no station of a locked island can be played")
 	for i in range(2, path.size()):
-		_check(not IslandLock.is_open_at(_store.current, path, i), "%s (not built) is locked" % path[i].name)
+		_check(not IslandLock.is_open_at(_store.current, path, i), "%s is locked" % path[i].name)
 	_check_eq(IslandLock.first_locked(_store.current, path), 1, "Isla Loro is the next island to open")
 
 	# Win the Isla Bukal Paligsahan: the gate opens Isla Loro.
 	_win(_store.current, "din_rin")
 	_check(_store.current.areas.din_rin.mastered, "the Isla Bukal medal is won")
 	_check(_store.is_area_open("daw_raw"), "the medal opens Isla Loro")
-	_check_eq(IslandLock.first_locked(_store.current, path), 2, "Isla 3 is next, still locked")
+	_check_eq(IslandLock.first_locked(_store.current, path), 2, "Isla Kabibe is next, still locked")
+
+	# Win the Isla Loro Paligsahan: the gate opens Isla Kabibe.
+	_win(_store.current, "daw_raw")
+	_check(_store.is_area_open("dito_diyan"), "the Isla Loro medal opens Isla Kabibe")
+	_check_eq(IslandLock.first_locked(_store.current, path), 3, "Isla 4 is next, not built")
 
 
 ## Plays the island's Paligsahan right until the gate passes (the real Trainer).
@@ -78,16 +85,19 @@ func _test_lines() -> void:
 	_check_eq(IslandLock.locked_line(fresh, path, 0), "", "no lock line for the open Isla Bukal")
 	_check_eq(IslandLock.locked_line(fresh, path, 1), Texts.ISLAND_LOCKED % ["Isla Loro", "Isla Bukal"],
 			"Isla Loro says to win Isla Bukal's Paligsahan first")
-	_check_eq(IslandLock.locked_line(fresh, path, 2), Texts.ISLAND_LOCKED % ["Isla 3", "Isla Loro"],
-			"Isla 3 says to win Isla Loro's Paligsahan first")
-	_check_eq(IslandLock.locked_line(fresh, path, 3), Texts.ISLAND_COMING_SOON % "Isla 4",
-			"Isla 4 (after an island not built yet) is coming soon")
+	_check_eq(IslandLock.locked_line(fresh, path, 2), Texts.ISLAND_LOCKED % ["Isla Kabibe", "Isla Loro"],
+			"Isla Kabibe says to win Isla Loro's Paligsahan first")
+	_check_eq(IslandLock.locked_line(fresh, path, 4), Texts.ISLAND_COMING_SOON % "Isla ng Balik-aral",
+			"the review island (after an island not built yet) is coming soon")
 	fresh.areas.din_rin.mastered = true
 	fresh.areas.daw_raw.unlocked = true
 	fresh.areas.daw_raw.mastered = true
-	_check_eq(IslandLock.locked_line(fresh, path, 2), Texts.ISLAND_COMING_SOON % "Isla 3",
-			"with Isla Loro won, Isla 3 is coming soon")
-	for line: String in [Texts.ISLAND_LOCKED % ["Isla Loro", "Isla Bukal"], Texts.ISLAND_COMING_SOON % "Isla 3"]:
+	fresh.areas.dito_diyan.unlocked = true
+	_check_eq(IslandLock.locked_line(fresh, path, 2), "", "with Isla Loro won, Isla Kabibe is open")
+	fresh.areas.dito_diyan.mastered = true
+	_check_eq(IslandLock.locked_line(fresh, path, 3), Texts.ISLAND_COMING_SOON % "Isla 4",
+			"with Isla Kabibe won, Isla 4 is coming soon")
+	for line: String in [Texts.ISLAND_LOCKED % ["Isla Kabibe", "Isla Loro"], Texts.ISLAND_COMING_SOON % "Isla 4"]:
 		_check(line.length() <= 90, "the lock line is short for a child (%d letters)" % line.length())
 
 
@@ -96,7 +106,8 @@ func _test_tester_and_setting() -> void:
 	_check(IslandLock.is_open(tester, "daw_raw"), "a TEST code opens Isla Loro")
 	tester.areas.daw_raw.unlocked = false  # an island added to areas.json after the tester's save
 	_check(IslandLock.is_open(tester, "daw_raw"), "a TEST code opens islands added later too")
-	_check(not IslandLock.is_open(tester, "planned_2"), "islands not built never open")
+	_check(IslandLock.is_open(tester, "dito_diyan"), "a TEST code opens Isla Kabibe")
+	_check(not IslandLock.is_open(tester, "planned_3"), "islands not built never open")
 	var pupil := Profile.create("ANA-04", 4, _store.areas)
 	_check(not IslandLock.unlock_all(), "the debug setting is off in the project")
 	ProjectSettings.set_setting(IslandLock.UNLOCK_ALL_SETTING, true)
@@ -126,7 +137,7 @@ func _test_sea() -> void:
 	_check(names[""].get_node_or_null("Lock") == null, "no padlock on Isla Tahanan")
 	_check(names["din_rin"].get_node_or_null("Lock") == null, "no padlock on Isla Bukal")
 	_check(names["daw_raw"].get_node_or_null("Lock") != null, "a padlock over Isla Loro's name")
-	_check(names["planned_2"].get_node_or_null("Lock") != null, "a padlock over Isla 3's name")
+	_check(names["dito_diyan"].get_node_or_null("Lock") != null, "a padlock over Isla Kabibe's name")
 	_check(names["planned_3"].get_node_or_null("Lock") != null, "a padlock over Isla 4's name")
 
 	# The raft at the north buoys: Isla Loro beyond them is locked.
@@ -168,7 +179,7 @@ func _test_sea() -> void:
 	sea.queue_free()
 	await _frames(2)
 
-	# After the Isla Bukal medal the padlock is gone and the next locked one is Isla 3.
+	# After the Isla Bukal medal the padlock is gone and the next locked one is Isla Kabibe.
 	_win(_store.current, "din_rin")
 	sea = load("res://scripts/screens/sail_screen.gd").new()
 	root.add_child(sea)
