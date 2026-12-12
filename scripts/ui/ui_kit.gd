@@ -267,7 +267,8 @@ static func corner_button(node_name: String, icon: String) -> Button:
 
 
 ## Puts a white picture on a button: in the middle when it has no text, else just left
-## of its centred words. Kinds: home, sound (crossed out while muted), play, pad, exit.
+## of its centred words. Kinds: home, sound (crossed out while muted), play, pad, book, back,
+## exit.
 static func add_icon(b: Button, icon: String, beside_text := true) -> Control:
 	var art := Control.new()
 	art.name = "Icon"
@@ -324,6 +325,18 @@ static func draw_picture(canvas: CanvasItem, icon: String, c: Vector2, r: float)
 			canvas.draw_rect(Rect2(c + Vector2(-r * 0.65, -r * 0.3), Vector2(r * 0.2, r * 0.6)), ink)
 			canvas.draw_circle(c + Vector2(r * 0.5, -r * 0.12), r * 0.14, ink)
 			canvas.draw_circle(c + Vector2(r * 0.8, r * 0.15), r * 0.14, ink)
+		"book":  # an open book (the catch journal)
+			for s: float in [-1.0, 1.0]:
+				canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r * 0.6), c + Vector2(s * r * 1.15, -r * 0.85),
+						c + Vector2(s * r * 1.15, r * 0.75), c + Vector2(0, r * 0.95)]), white)
+				for line in 3:
+					var y := -r * 0.4 + line * r * 0.38
+					canvas.draw_line(c + Vector2(s * r * 0.25, y), c + Vector2(s * r * 0.9, y - r * 0.12), Color(0.2, 0.5, 0.3), 2.5)
+			canvas.draw_line(c + Vector2(0, -r * 0.6), c + Vector2(0, r * 0.95), Color(0.2, 0.5, 0.3), 3.0)
+		"back":  # a curved arrow pointing left
+			canvas.draw_arc(c + Vector2(r * 0.1, r * 0.3), r * 0.75, -PI / 2.0, PI * 0.55, 16, white, r * 0.42)
+			canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 1.05, -r * 0.45), c + Vector2(r * 0.15, -r * 1.25),
+					c + Vector2(r * 0.15, r * 0.35)]), white)
 		"exit":
 			canvas.draw_polyline(PackedVector2Array([c + Vector2(r * 0.1, -r * 0.55), c + Vector2(r * 0.1, -r * 0.95),
 					c + Vector2(-r * 0.9, -r * 0.95), c + Vector2(-r * 0.9, r * 0.95), c + Vector2(r * 0.1, r * 0.95),
