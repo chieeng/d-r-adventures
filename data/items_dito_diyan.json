@@ -1,0 +1,434 @@
+[
+	{
+		"id": "dito_rito-v01",
+		"sentence": "Halika ___.",
+		"word_before": "Halika",
+		"pair": "dito_rito",
+		"context": "vowel",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-v02",
+		"sentence": "Pumunta ka ___ bukas.",
+		"word_before": "ka",
+		"pair": "dito_rito",
+		"context": "vowel",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-v03",
+		"sentence": "Masaya ___ sa amin.",
+		"word_before": "Masaya",
+		"pair": "dito_rito",
+		"context": "vowel",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-v04",
+		"sentence": "Malayo ___ ang palengke.",
+		"word_before": "Malayo",
+		"pair": "dito_rito",
+		"context": "vowel",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-v05",
+		"sentence": "Kumain tayo ___.",
+		"word_before": "tayo",
+		"pair": "dito_rito",
+		"context": "vowel",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-v06",
+		"sentence": "Maglalaro kami ___ mamaya.",
+		"word_before": "kami",
+		"pair": "dito_rito",
+		"context": "vowel",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-v07",
+		"sentence": "Nakatira sila ___.",
+		"word_before": "sila",
+		"pair": "dito_rito",
+		"context": "vowel",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-v08",
+		"sentence": "Wala ___ ang bola.",
+		"word_before": "Wala",
+		"pair": "dito_rito",
+		"context": "vowel",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-v09",
+		"sentence": "Maganda ___ sa tabing-dagat.",
+		"word_before": "Maganda",
+		"pair": "dito_rito",
+		"context": "vowel",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-c01",
+		"sentence": "May pugad ___.",
+		"word_before": "pugad",
+		"pair": "dito_rito",
+		"context": "consonant",
+		"answer": "dito"
+	},
+	{
+		"id": "dito_rito-c02",
+		"sentence": "Malamig ___ sa lilim.",
+		"word_before": "Malamig",
+		"pair": "dito_rito",
+		"context": "consonant",
+		"answer": "dito"
+	},
+	{
+		"id": "dito_rito-c03",
+		"sentence": "Tahimik ___ sa bukid.",
+		"word_before": "Tahimik",
+		"pair": "dito_rito",
+		"context": "consonant",
+		"answer": "dito"
+	},
+	{
+		"id": "dito_rito-c04",
+		"sentence": "Masarap ___ ang hangin.",
+		"word_before": "Masarap",
+		"pair": "dito_rito",
+		"context": "consonant",
+		"answer": "dito"
+	},
+	{
+		"id": "dito_rito-c05",
+		"sentence": "Mainit ___ tuwing tanghali.",
+		"word_before": "Mainit",
+		"pair": "dito_rito",
+		"context": "consonant",
+		"answer": "dito"
+	},
+	{
+		"id": "dito_rito-c06",
+		"sentence": "Natulog ___ ang pusa kagabi.",
+		"word_before": "Natulog",
+		"pair": "dito_rito",
+		"context": "consonant",
+		"answer": "dito"
+	},
+	{
+		"id": "dito_rito-c07",
+		"sentence": "Kumain ___ si Tatay kanina.",
+		"word_before": "Kumain",
+		"pair": "dito_rito",
+		"context": "consonant",
+		"answer": "dito"
+	},
+	{
+		"id": "dito_rito-c08",
+		"sentence": "Malinis ___ sa silid.",
+		"word_before": "Malinis",
+		"pair": "dito_rito",
+		"context": "consonant",
+		"answer": "dito"
+	},
+	{
+		"id": "dito_rito-c09",
+		"sentence": "May tindahan ___ ng tinapay.",
+		"word_before": "tindahan",
+		"pair": "dito_rito",
+		"context": "consonant",
+		"answer": "dito"
+	},
+	{
+		"id": "dito_rito-w01",
+		"sentence": "May bahay ___ ang lolo ko.",
+		"word_before": "bahay",
+		"pair": "dito_rito",
+		"context": "wy",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-w02",
+		"sentence": "Maingay ___ kapag pista.",
+		"word_before": "Maingay",
+		"pair": "dito_rito",
+		"context": "wy",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-w03",
+		"sentence": "Sumayaw ___ ang mga bata kahapon.",
+		"word_before": "Sumayaw",
+		"pair": "dito_rito",
+		"context": "wy",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-w04",
+		"sentence": "Naghintay ___ si Ana.",
+		"word_before": "Naghintay",
+		"pair": "dito_rito",
+		"context": "wy",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-w05",
+		"sentence": "Mababaw ___ ang tubig.",
+		"word_before": "Mababaw",
+		"pair": "dito_rito",
+		"context": "wy",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-w06",
+		"sentence": "Malinaw ___ ang sapa.",
+		"word_before": "Malinaw",
+		"pair": "dito_rito",
+		"context": "wy",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-w07",
+		"sentence": "May kalabaw ___ sa bukid.",
+		"word_before": "kalabaw",
+		"pair": "dito_rito",
+		"context": "wy",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-w08",
+		"sentence": "Makulay ___ tuwing pista.",
+		"word_before": "Makulay",
+		"pair": "dito_rito",
+		"context": "wy",
+		"answer": "rito"
+	},
+	{
+		"id": "dito_rito-w09",
+		"sentence": "May sabaw ___ sa kaldero.",
+		"word_before": "sabaw",
+		"pair": "dito_rito",
+		"context": "wy",
+		"answer": "rito"
+	},
+	{
+		"id": "diyan_riyan-v01",
+		"sentence": "Maupo ka ___.",
+		"word_before": "ka",
+		"pair": "diyan_riyan",
+		"context": "vowel",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-v02",
+		"sentence": "Ilagay mo ___ ang aklat.",
+		"word_before": "mo",
+		"pair": "diyan_riyan",
+		"context": "vowel",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-v03",
+		"sentence": "Mainit ba ___?",
+		"word_before": "ba",
+		"pair": "diyan_riyan",
+		"context": "vowel",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-v04",
+		"sentence": "Masaya ___ sa inyo.",
+		"word_before": "Masaya",
+		"pair": "diyan_riyan",
+		"context": "vowel",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-v05",
+		"sentence": "Nakita ko ___ ang lapis.",
+		"word_before": "ko",
+		"pair": "diyan_riyan",
+		"context": "vowel",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-v06",
+		"sentence": "Sino ___ ang kasama mo?",
+		"word_before": "Sino",
+		"pair": "diyan_riyan",
+		"context": "vowel",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-v07",
+		"sentence": "Wala ___ ang tsinelas ko.",
+		"word_before": "Wala",
+		"pair": "diyan_riyan",
+		"context": "vowel",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-v08",
+		"sentence": "Dumaan kami ___ kahapon.",
+		"word_before": "kami",
+		"pair": "diyan_riyan",
+		"context": "vowel",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-v09",
+		"sentence": "Malayo ___ ang ilog.",
+		"word_before": "Malayo",
+		"pair": "diyan_riyan",
+		"context": "vowel",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-c01",
+		"sentence": "May pugad ___ sa puno.",
+		"word_before": "pugad",
+		"pair": "diyan_riyan",
+		"context": "consonant",
+		"answer": "diyan"
+	},
+	{
+		"id": "diyan_riyan-c02",
+		"sentence": "Malamig ___ sa inyo.",
+		"word_before": "Malamig",
+		"pair": "diyan_riyan",
+		"context": "consonant",
+		"answer": "diyan"
+	},
+	{
+		"id": "diyan_riyan-c03",
+		"sentence": "Huwag kang umalis ___.",
+		"word_before": "umalis",
+		"pair": "diyan_riyan",
+		"context": "consonant",
+		"answer": "diyan"
+	},
+	{
+		"id": "diyan_riyan-c04",
+		"sentence": "May ahas ___, mag-ingat ka.",
+		"word_before": "ahas",
+		"pair": "diyan_riyan",
+		"context": "consonant",
+		"answer": "diyan"
+	},
+	{
+		"id": "diyan_riyan-c05",
+		"sentence": "Tahimik ___ sa silid ninyo.",
+		"word_before": "Tahimik",
+		"pair": "diyan_riyan",
+		"context": "consonant",
+		"answer": "diyan"
+	},
+	{
+		"id": "diyan_riyan-c06",
+		"sentence": "Madulas ___ sa hagdan.",
+		"word_before": "Madulas",
+		"pair": "diyan_riyan",
+		"context": "consonant",
+		"answer": "diyan"
+	},
+	{
+		"id": "diyan_riyan-c07",
+		"sentence": "Mag-ingat ___ sa daan.",
+		"word_before": "Mag-ingat",
+		"pair": "diyan_riyan",
+		"context": "consonant",
+		"answer": "diyan"
+	},
+	{
+		"id": "diyan_riyan-c08",
+		"sentence": "May langgam ___ sa mesa.",
+		"word_before": "langgam",
+		"pair": "diyan_riyan",
+		"context": "consonant",
+		"answer": "diyan"
+	},
+	{
+		"id": "diyan_riyan-c09",
+		"sentence": "May tubig ___ sa timba.",
+		"word_before": "tubig",
+		"pair": "diyan_riyan",
+		"context": "consonant",
+		"answer": "diyan"
+	},
+	{
+		"id": "diyan_riyan-w01",
+		"sentence": "Maghintay ___ si Ben.",
+		"word_before": "Maghintay",
+		"pair": "diyan_riyan",
+		"context": "wy",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-w02",
+		"sentence": "May bahay ___ ang tita ko.",
+		"word_before": "bahay",
+		"pair": "diyan_riyan",
+		"context": "wy",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-w03",
+		"sentence": "Maingay ___ sa inyo.",
+		"word_before": "Maingay",
+		"pair": "diyan_riyan",
+		"context": "wy",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-w04",
+		"sentence": "May sisiw ___ sa kahon.",
+		"word_before": "sisiw",
+		"pair": "diyan_riyan",
+		"context": "wy",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-w05",
+		"sentence": "Mababaw ___ ang kanal.",
+		"word_before": "Mababaw",
+		"pair": "diyan_riyan",
+		"context": "wy",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-w06",
+		"sentence": "May unggoy ___ sa puno.",
+		"word_before": "unggoy",
+		"pair": "diyan_riyan",
+		"context": "wy",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-w07",
+		"sentence": "Malinaw ___ ang salamin.",
+		"word_before": "Malinaw",
+		"pair": "diyan_riyan",
+		"context": "wy",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-w08",
+		"sentence": "May kalabaw ___ sa likod mo.",
+		"word_before": "kalabaw",
+		"pair": "diyan_riyan",
+		"context": "wy",
+		"answer": "riyan"
+	},
+	{
+		"id": "diyan_riyan-w09",
+		"sentence": "Makulay ___ sa silid ninyo.",
+		"word_before": "Makulay",
+		"pair": "diyan_riyan",
+		"context": "wy",
+		"answer": "riyan"
+	}
+]

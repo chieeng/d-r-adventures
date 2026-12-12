@@ -96,7 +96,7 @@ func _land(result: Dictionary) -> void:
 	if result.area_mastered:
 		var island: String = Store.area(area_id).get("name", area_id)
 		lines.append_array(ContestLook.medal_lines(island, Boat.has_boat(_trainer.profile)))
-		lines.append(Texts.AREA_MASTERED)
+		lines.append(mastered_line())
 		_award_medal()
 	_say(lines, UiKit.GO_COLOR)
 

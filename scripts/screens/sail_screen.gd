@@ -23,7 +23,9 @@ const SEA_MATERIAL := preload("res://assets/materials/sea.tres")
 
 const ISLAND_SCALE := 0.6
 const NEAR_ISLAND := 30.0    ## closer than this to an island (but not at its ring): hint to find the dock
-const PLANNED_NAMES: Array[String] = ["Isla 3", "Isla 4", "Isla ng Balik-aral"]  # names not decided yet
+## Names of the path's 3rd, 4th and 5th islands while they are not built (names not decided
+## yet). An island listed in data/areas.json takes its own name and drops out of this list.
+const PLANNED_NAMES: Array[String] = ["Isla 3", "Isla 4", "Isla ng Balik-aral"]
 const CAMERA_CLOSE := 13.0        ## camera distance behind the vessel while sailing
 const CAMERA_CLOSE_PITCH := -22.0
 const CAMERA_WIDE := 44.0         ## where the zoom starts when leaving a dock
@@ -439,7 +441,7 @@ func _build_world() -> void:
 	sea.position = Vector3(0, -0.1, -150)
 	add_child(sea)
 
-	_path = IslandLock.path(Store.areas, PLANNED_NAMES)
+	_path = IslandLock.path(Store.areas, planned_names(Store.areas.size()))
 	_add_island(SeaLayout.HOME_POSITION, Texts.HOME_NAME, "")
 	var index := 0
 	for a: Dictionary in Store.areas:
@@ -447,7 +449,7 @@ func _build_world() -> void:
 			break
 		_add_island(SeaLayout.PATH_POSITIONS[index], a.get("name", a.id), a.id)
 		index += 1
-	for planned_name in PLANNED_NAMES:
+	for planned_name in planned_names(Store.areas.size()):
 		if index >= SeaLayout.PATH_POSITIONS.size():
 			break
 		_add_island(SeaLayout.PATH_POSITIONS[index], planned_name, "planned_%d" % index)
@@ -473,6 +475,12 @@ func _build_world() -> void:
 	_camera.swing_cone_degrees = 180.0  # the boat turns slowly: keep following it round
 	add_child(_camera)
 	_camera.current = true
+
+
+## The planned islands still to come when `built` islands are in data/areas.json: the
+## first two (Isla Bukal, Isla Loro) never were in PLANNED_NAMES.
+static func planned_names(built: int) -> Array[String]:
+	return PLANNED_NAMES.slice(clampi(built - 2, 0, PLANNED_NAMES.size()))
 
 
 func _add_island(centre: Vector3, island_name: String, talk_id: String) -> void:

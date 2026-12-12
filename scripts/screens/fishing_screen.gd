@@ -243,17 +243,20 @@ func _bite() -> void:
 		return
 	state = State.BITING
 	_started_ms = Time.get_ticks_msec()
-	splash(1.25)  # the hook drops into the water: a small, higher plip
 	_bobber.position = _bite_spot.position + Vector3(-1.2, 0.05, 0)
+	splash(1.25, global_transform * _bobber.position)  # the hook drops into the water: a small, higher plip
 	_bobber.show()
 	_show_fish(_help_shown, true)
 	_show_move_buttons()
 
 
-## A splash in the water. `pitch` above 1 makes it smaller and lighter (the hook),
-## below 1 bigger (the fish).
-func splash(pitch := 1.0) -> void:
+## A splash in the water: the sound, and drops and foam rings on the water (WaterSplash)
+## at `at` (a global point; the fish's bite spot when left out). `pitch` above 1 makes it
+## smaller and lighter (the hook), below 1 bigger (the fish).
+func splash(pitch := 1.0, at := Vector3.INF) -> void:
 	Sfx.play(self, "splash", 0.05, pitch)
+	if is_inside_tree():
+		WaterSplash.make(self, _bite_spot.global_position if at == Vector3.INF else at, 1.0 / pitch)
 
 
 func _missed(result: Dictionary) -> void:
@@ -287,7 +290,7 @@ func _land(result: Dictionary) -> void:
 	if result.rewards.stamp:
 		lines.append(Texts.STAMP_EARNED)
 	if result.area_mastered:
-		_pass_message = Texts.AREA_MASTERED
+		_pass_message = mastered_line()
 		lines.append(_pass_message)
 	elif result.station_passed:
 		_pass_message = Texts.STATION_PASSED
@@ -649,3 +652,9 @@ func _gesture(node: Node3D, anim: String, seconds := 0.0, then := "") -> void:
 		model.play_for(anim, seconds, then)
 	else:
 		model.play_once(anim, then)
+
+
+## What the contest win says: the next island is open, or just the win on the last
+## island built so far (as RunningScreen does).
+func mastered_line() -> String:
+	return Texts.AREA_MASTERED if not Store.next_area(area_id).is_empty() else Texts.AREA_MASTERED_LAST

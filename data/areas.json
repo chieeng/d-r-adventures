@@ -25,5 +25,19 @@
 			{"id": "takbo", "type": "run"},
 			{"id": "paligsahan", "type": "test"}
 		]
+	},
+	{
+		"id": "dito_diyan",
+		"name": "Isla Kabibe",
+		"pairs": ["dito_rito", "diyan_riyan"],
+		"items_file": "res://data/items_dito_diyan.json",
+		"game": "fishing",
+		"contexts": ["vowel", "consonant", "wy"],
+		"review_share": 0.3,
+		"stations": [
+			{"id": "pampang", "type": "build"},
+			{"id": "palengke", "type": "repair"},
+			{"id": "paligsahan", "type": "test"}
+		]
 	}
 ]

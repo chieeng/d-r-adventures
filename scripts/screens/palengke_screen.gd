@@ -248,7 +248,7 @@ func _pass_lines(first: String, result: Dictionary) -> Array[String]:
 	if result.rewards.stamp:
 		lines.append(Texts.STAMP_EARNED)
 	if result.area_mastered:
-		_pass_message = Texts.AREA_MASTERED
+		_pass_message = mastered_line()
 		lines.append(_pass_message)
 	elif result.station_passed:
 		_pass_message = Texts.STATION_PASSED

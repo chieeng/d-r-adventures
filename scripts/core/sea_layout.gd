@@ -7,8 +7,9 @@ extends RefCounted
 ## The islands sit close together so a trip is short (home to Isla Bukal is about 6-7 s
 ## on the raft): sailing is a break between learning, not the learning itself.
 ## A ring of buoys holds the raft (home and Isla Bukal). With the boat the buoys are
-## gone (GDD §6.4); its sailing area is wider and takes in Isla Loro, and at its edge
-## the hint says the sea ends there. Planned islands stay outside both areas.
+## gone (GDD §6.4); its sailing area is wider and takes in Isla Loro and Isla Kabibe (the
+## 3rd island), and at its edge the hint says the sea ends there. Planned islands stay
+## outside both areas (Isla 4's dock ring is 7.5 past the boat's north edge).
 
 const ISLAND_RADIUS := 12.5  ## island_home.glb is about 39 wide; 0.6 of its half plus a beach
 const DOCK_REACH := 6.0      ## how near the yellow ring the docking question opens
@@ -27,7 +28,7 @@ const PATH_POSITIONS: Array[Vector3] = [
 ]
 ## Sailing areas inside the buoys, as x/z rectangles (Rect2 x = world x, y = world z).
 const RAFT_AREA := Rect2(-46, -50, 86, 96)   ## x -46..40, z -50..46
-const BOAT_AREA := Rect2(-46, -100, 96, 146)  ## x -46..50, z -100..46
+const BOAT_AREA := Rect2(-46, -139, 96, 185)  ## x -46..50, z -139..46
 const BUOY_SPACING := 6.0
 const TAG_GAP := 6.0  ## space kept between two edge tags
 const TAG_STEP := 8.0  ## how far a tag slides per try while looking for a free place
@@ -139,6 +140,7 @@ static func place_tags(preferred: Array[Rect2], forwards: Array[Vector2], sidewa
 		var box := preferred[index]
 		var forward := forwards[index] if index < forwards.size() else Vector2.ZERO
 		var along_x := index < sideways.size() and sideways[index]
+		box = _into_view(box, forward, view)  # a long name (with its padlock) at a side edge
 		var found := _free_spot(box, forward, along_x, view, taken)
 		if found.size == Vector2.ZERO:
 			found = _free_spot(box, forward, not along_x, view, taken)
@@ -147,6 +149,22 @@ static func place_tags(preferred: Array[Rect2], forwards: Array[Vector2], sidewa
 		placed.append(found)
 		taken.append(tag_bounds(found, forward).grow(TAG_GAP / 2))
 	return placed
+
+
+## Moves a tag in from the screen edge just enough that its box and arrow are in `view`.
+static func _into_view(box: Rect2, forward: Vector2, view: Rect2) -> Rect2:
+	var bounds := tag_bounds(box, forward)
+	var shift := Vector2.ZERO
+	if bounds.end.x > view.end.x:
+		shift.x = view.end.x - bounds.end.x
+	elif bounds.position.x < view.position.x:
+		shift.x = view.position.x - bounds.position.x
+	if bounds.end.y > view.end.y:
+		shift.y = view.end.y - bounds.end.y
+	elif bounds.position.y < view.position.y:
+		shift.y = view.position.y - bounds.position.y
+	box.position += shift
+	return box
 
 
 ## The nearest free box to `box` moving along one axis; a zero-size Rect2 if none.
