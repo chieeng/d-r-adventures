@@ -143,6 +143,7 @@ def main():
     make_moves(out)
     make_jump(out)
     make_steps(out)
+    make_runner(out)
 
 
 def make_moves(out):
@@ -212,6 +213,72 @@ def make_steps(out):
               mix(tone(knock, 0.09, attack=0.002, decay=0.06, shape="soft", volume=0.6),
                   tone(ring, 0.05, attack=0.001, decay=0.03, volume=0.2),
                   noise(0.02, rng, cutoff=0.5, attack=0.001, decay=0.01, volume=0.25)))
+
+
+def swoosh(seconds, rng, f_from, f_to, q=2.5, attack=0.3, volume=1.0, peak_at=0.4):
+    """Air rushing past: white noise through a resonant band-pass whose centre slides from
+    `f_from` to `f_to` Hz. The loudness swells to its peak at `peak_at` (0..1) of the
+    sound and dies away, like something flying by."""
+    n = int(seconds * RATE)
+    low = band = 0.0
+    out = []
+    for i in range(n):
+        k = i / n
+        f = f_from * (f_to / f_from) ** k  # slides evenly to the ear
+        c = 2 * math.sin(math.pi * min(f, RATE / 6) / RATE)
+        high = rng.uniform(-1, 1) - low - band / q
+        band += c * high
+        low += c * band
+        env = (k / peak_at) ** 1.5 if k < peak_at else math.exp(-4.0 * (k - peak_at) / (1 - peak_at))
+        out.append(band * env * volume * 0.6)
+    return out
+
+
+def spring(f_from, f_to, seconds, wobble=0.0, volume=1.0):
+    """A springy "boing": a tone gliding from `f_from` to `f_to` Hz, with a quick
+    wobble that dies away (`wobble` = how far it shakes, 0..1)."""
+    n = int(seconds * RATE)
+    phase = 0.0
+    out = []
+    for i in range(n):
+        t = i / RATE
+        k = i / n
+        glide = 1 - (1 - k) ** 3  # fast at first, then settles
+        f = f_from + (f_to - f_from) * glide
+        f *= 1.0 + wobble * math.sin(2 * math.pi * 22 * t) * math.exp(-6 * t)
+        phase += 2 * math.pi * f / RATE
+        v = math.sin(phase) + 0.3 * math.sin(2 * phase) + 0.12 * math.sin(3 * phase)
+        env = min(1.0, t / 0.004) * math.exp(-3.0 * t / seconds)
+        out.append(v * env * volume)
+    return out
+
+
+def make_runner(out):
+    """The Takbo runner (RunningScreen), lively like an endless runner: a quick whoosh
+    each time the child swipes to another lane, a punchy springy leap over the stream
+    (RAGASA) and a low sliding rush as the child drops flat under the log (DAPA).
+    Our own sounds, made here. Its own seed, so every sound above stays the same."""
+    rng = random.Random(55)
+    # Lane swipe: a short airy whoosh rushing by, bright and quick.
+    write(os.path.join(out, "run_swipe.wav"),
+          mix(swoosh(0.22, rng, 700, 3200, q=2.0, peak_at=0.45, volume=0.9),
+              swoosh(0.22, rng, 350, 1200, q=1.5, peak_at=0.45, volume=0.45)))
+    # Leap: a tight kick off the ground, a springy boing shooting up and a rush of air.
+    write(os.path.join(out, "run_jump.wav"),
+          mix(tone(110, 0.07, attack=0.001, decay=0.045, shape="soft", bend=0.8, volume=0.9),
+              noise(0.03, rng, cutoff=0.5, attack=0.001, decay=0.015, volume=0.4),
+              spring(260, 900, 0.32, wobble=0.12, volume=0.5),
+              swoosh(0.35, rng, 500, 2600, q=2.0, peak_at=0.35, volume=0.6),
+              at=[0.0, 0.0, 0.015, 0.02]))
+    # Dapa: a quick drop (a whoosh falling in pitch), a soft thud on the ground and a
+    # short scrape of sliding on sand and grass.
+    scrape = noise(0.38, rng, cutoff=0.3, attack=0.02, decay=0.3, volume=0.35, sweep=-0.2)
+    write(os.path.join(out, "run_slide.wav"),
+          mix(swoosh(0.2, rng, 2400, 500, q=2.0, peak_at=0.5, volume=0.75),
+              tone(130, 0.14, attack=0.002, decay=0.09, shape="soft", bend=-0.3, volume=0.8),
+              scrape,
+              swoosh(0.4, rng, 900, 300, q=1.2, peak_at=0.15, volume=0.45),
+              at=[0.0, 0.15, 0.16, 0.16]))
 
 
 if __name__ == "__main__":

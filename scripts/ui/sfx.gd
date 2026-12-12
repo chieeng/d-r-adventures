@@ -28,6 +28,10 @@ const SOUNDS := {
 	"step_sand_2": preload("res://assets/audio/step_sand_2.wav"),
 	"step_wood_1": preload("res://assets/audio/step_wood_1.wav"),
 	"step_wood_2": preload("res://assets/audio/step_wood_2.wav"),
+	# the Takbo runner (RunningScreen): lane swipe, the leap over the stream, the DAPA slide
+	"run_swipe": preload("res://assets/audio/run_swipe.wav"),
+	"run_jump": preload("res://assets/audio/run_jump.wav"),
+	"run_slide": preload("res://assets/audio/run_slide.wav"),
 }
 const WAVES := preload("res://assets/audio/waves.wav")
 ## Loudness of each effect (dB), so the mix stays even: taps quiet, rewards clear.
@@ -35,7 +39,8 @@ const VOLUME := {"tap": -10.0, "coin": -8.0, "correct": -4.0, "miss": -6.0, "spl
 		"cast": -9.0, "fanfare": -3.0, "talk": -9.0,
 		"rolyo": -9.0, "dagit": -9.0, "ragasa": -9.0, "dapa": -8.0, "sariwa": -9.0, "ibalik": -9.0,
 		"jump": -10.0, "land": -11.0,
-		"step_sand_1": -19.0, "step_sand_2": -19.0, "step_wood_1": -17.0, "step_wood_2": -17.0}
+		"step_sand_1": -19.0, "step_sand_2": -19.0, "step_wood_1": -17.0, "step_wood_2": -17.0,
+		"run_swipe": -9.0, "run_jump": -7.0, "run_slide": -7.0}
 const AMBIENCE_DB := -14.0
 ## Sound on/off (the pause panel's Tunog button) is kept per device, not per player.
 const SETTINGS_PATH := "user://settings.cfg"
