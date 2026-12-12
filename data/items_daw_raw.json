@@ -32,6 +32,126 @@
 		"answer": "raw"
 	},
 	{
+		"id": "daw_raw-v05",
+		"sentence": "Maganda ___ ang palabas.",
+		"word_before": "Maganda",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v06",
+		"sentence": "Malaki ___ ang nahuling isda.",
+		"word_before": "Malaki",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v07",
+		"sentence": "Bago ___ ang guro natin.",
+		"word_before": "Bago",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v08",
+		"sentence": "Ako ___ ang susunod.",
+		"word_before": "Ako",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v09",
+		"sentence": "Tayo ___ ang maglilinis.",
+		"word_before": "Tayo",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v10",
+		"sentence": "Sila ___ ang nauna.",
+		"word_before": "Sila",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v11",
+		"sentence": "Uuwi ___ si Kuya mamaya.",
+		"word_before": "Uuwi",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v12",
+		"sentence": "Bumili ___ siya ng bigas.",
+		"word_before": "Bumili",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v13",
+		"sentence": "Malayo ___ ang paaralan.",
+		"word_before": "Malayo",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v14",
+		"sentence": "Mabuti ___ ang lagay niya.",
+		"word_before": "Mabuti",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v15",
+		"sentence": "Nagluto ___ si Lola ng suman.",
+		"word_before": "Nagluto",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v16",
+		"sentence": "Totoo ___ ang balita.",
+		"word_before": "Totoo",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v17",
+		"sentence": "Mahaba ___ ang pila.",
+		"word_before": "Mahaba",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v18",
+		"sentence": "Wala ___ pasok bukas.",
+		"word_before": "Wala",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-v19",
+		"sentence": "Kami ___ ang maghahanda.",
+		"word_before": "Kami",
+		"pair": "daw_raw",
+		"context": "vowel",
+		"answer": "raw"
+	},
+	{
 		"id": "daw_raw-c01",
 		"sentence": "Darating ___ si Lola bukas.",
 		"word_before": "Darating",
@@ -64,6 +184,126 @@
 		"answer": "daw"
 	},
 	{
+		"id": "daw_raw-c05",
+		"sentence": "Umuulan ___ sa bundok.",
+		"word_before": "Umuulan",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c06",
+		"sentence": "Gutom ___ ang pusa.",
+		"word_before": "Gutom",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c07",
+		"sentence": "Mabait ___ ang bagong kaklase.",
+		"word_before": "Mabait",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c08",
+		"sentence": "Mainit ___ sa labas.",
+		"word_before": "Mainit",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c09",
+		"sentence": "Bukas ___ ang pista.",
+		"word_before": "Bukas",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c10",
+		"sentence": "Malapit ___ ang dagat.",
+		"word_before": "Malapit",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c11",
+		"sentence": "Natulog ___ ang sanggol.",
+		"word_before": "Natulog",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c12",
+		"sentence": "Mahal ___ ang isda ngayon.",
+		"word_before": "Mahal",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c13",
+		"sentence": "Malakas ___ ang hangin.",
+		"word_before": "Malakas",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c14",
+		"sentence": "Kumain ___ sila ng mais.",
+		"word_before": "Kumain",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c15",
+		"sentence": "Nagdilig ___ si Ben ng halaman.",
+		"word_before": "Nagdilig",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c16",
+		"sentence": "Tahimik ___ ang baryo.",
+		"word_before": "Tahimik",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c17",
+		"sentence": "Malamig ___ ang tubig.",
+		"word_before": "Malamig",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c18",
+		"sentence": "Sumulat ___ siya ng liham.",
+		"word_before": "Sumulat",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
+		"id": "daw_raw-c19",
+		"sentence": "Pagod ___ ang kalabaw.",
+		"word_before": "Pagod",
+		"pair": "daw_raw",
+		"context": "consonant",
+		"answer": "daw"
+	},
+	{
 		"id": "daw_raw-w01",
 		"sentence": "Ikaw ___ ang susunod na babasa.",
 		"word_before": "Ikaw",
@@ -91,6 +331,126 @@
 		"id": "daw_raw-w04",
 		"sentence": "Ayaw ___ niya ng ampalaya.",
 		"word_before": "Ayaw",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w05",
+		"sentence": "Maingay ___ ang klase.",
+		"word_before": "Maingay",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w06",
+		"sentence": "May bahay ___ sila sa bukid.",
+		"word_before": "bahay",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w07",
+		"sentence": "Mahusay ___ siyang umawit.",
+		"word_before": "Mahusay",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w08",
+		"sentence": "Kumaway ___ ang kapitan.",
+		"word_before": "Kumaway",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w09",
+		"sentence": "Nagbigay ___ siya ng tulong.",
+		"word_before": "Nagbigay",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w10",
+		"sentence": "Sabaw ___ ang ulam mamaya.",
+		"word_before": "Sabaw",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w11",
+		"sentence": "Kalabaw ___ ang nasa bukid.",
+		"word_before": "Kalabaw",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w12",
+		"sentence": "Naghintay ___ sila nang matagal.",
+		"word_before": "Naghintay",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w13",
+		"sentence": "Makulay ___ ang pista.",
+		"word_before": "Makulay",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w14",
+		"sentence": "Tunay ___ ang kuwento.",
+		"word_before": "Tunay",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w15",
+		"sentence": "Lumangoy ___ ang mga bata sa ilog.",
+		"word_before": "Lumangoy",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w16",
+		"sentence": "Mababaw ___ ang ilog.",
+		"word_before": "Mababaw",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w17",
+		"sentence": "Malinaw ___ ang tubig sa bukal.",
+		"word_before": "Malinaw",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w18",
+		"sentence": "Unggoy ___ ang kumuha ng saging.",
+		"word_before": "Unggoy",
+		"pair": "daw_raw",
+		"context": "wy",
+		"answer": "raw"
+	},
+	{
+		"id": "daw_raw-w19",
+		"sentence": "Sisiw ___ ang nawala.",
+		"word_before": "Sisiw",
 		"pair": "daw_raw",
 		"context": "wy",
 		"answer": "raw"

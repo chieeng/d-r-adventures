@@ -48,6 +48,134 @@
 		"answer": "rin"
 	},
 	{
+		"id": "din_rin-v07",
+		"sentence": "Pupunta ___ kami sa palengke.",
+		"word_before": "Pupunta",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v08",
+		"sentence": "Gusto ___ niya ng mangga.",
+		"word_before": "Gusto",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v09",
+		"sentence": "Malaki ___ ang bahay nila.",
+		"word_before": "Malaki",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v10",
+		"sentence": "Kumanta ___ si Lola.",
+		"word_before": "Kumanta",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v11",
+		"sentence": "Tayo ___ ang maglilinis.",
+		"word_before": "Tayo",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v12",
+		"sentence": "Sila ___ ay naglalaro.",
+		"word_before": "Sila",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v13",
+		"sentence": "Mabango ___ ang sampagita.",
+		"word_before": "Mabango",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v14",
+		"sentence": "Sasama ___ ako sa iyo.",
+		"word_before": "Sasama",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v15",
+		"sentence": "Siya ___ ang tumulong.",
+		"word_before": "Siya",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v16",
+		"sentence": "Mahaba ___ ang ilog.",
+		"word_before": "Mahaba",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v17",
+		"sentence": "Nagluto ___ si Nanay.",
+		"word_before": "Nagluto",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v18",
+		"sentence": "Tumakbo ___ ang aso.",
+		"word_before": "Tumakbo",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v19",
+		"sentence": "Kami ___ ay nag-aaral.",
+		"word_before": "Kami",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v20",
+		"sentence": "Malayo ___ ang bukid.",
+		"word_before": "Malayo",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v21",
+		"sentence": "Maaga ___ akong gumising.",
+		"word_before": "Maaga",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-v22",
+		"sentence": "Mabuti ___ ang panahon ngayon.",
+		"word_before": "Mabuti",
+		"pair": "din_rin",
+		"context": "vowel",
+		"answer": "rin"
+	},
+	{
 		"id": "din_rin-c01",
 		"sentence": "Gutom ___ si Ben pagkatapos maglaro.",
 		"word_before": "Gutom",
@@ -96,6 +224,118 @@
 		"answer": "din"
 	},
 	{
+		"id": "din_rin-c07",
+		"sentence": "Mabait ___ si Ben.",
+		"word_before": "Mabait",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c08",
+		"sentence": "Masarap ___ ang adobo.",
+		"word_before": "Masarap",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c09",
+		"sentence": "Matamis ___ ang mangga.",
+		"word_before": "Matamis",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c10",
+		"sentence": "Pagod ___ si Tatay.",
+		"word_before": "Pagod",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c11",
+		"sentence": "Mainit ___ ang sabaw.",
+		"word_before": "Mainit",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c12",
+		"sentence": "Malamig ___ ang hangin.",
+		"word_before": "Malamig",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c13",
+		"sentence": "Tahimik ___ ang gabi.",
+		"word_before": "Tahimik",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c14",
+		"sentence": "Mabilis ___ ang kabayo.",
+		"word_before": "Mabilis",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c15",
+		"sentence": "Natulog ___ ang sanggol.",
+		"word_before": "Natulog",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c16",
+		"sentence": "Maliit ___ ang kuting.",
+		"word_before": "Maliit",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c17",
+		"sentence": "Umulan ___ kahapon.",
+		"word_before": "Umulan",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c18",
+		"sentence": "Naglakad ___ kami pauwi.",
+		"word_before": "Naglakad",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c19",
+		"sentence": "Mataas ___ ang puno.",
+		"word_before": "Mataas",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
+		"id": "din_rin-c20",
+		"sentence": "Marunong ___ siyang lumangoy.",
+		"word_before": "Marunong",
+		"pair": "din_rin",
+		"context": "consonant",
+		"answer": "din"
+	},
+	{
 		"id": "din_rin-w01",
 		"sentence": "Sumayaw ___ si Lea sa palatuntunan.",
 		"word_before": "Sumayaw",
@@ -139,6 +379,126 @@
 		"id": "din_rin-w06",
 		"sentence": "Tunay ___ ang sinabi ng guro.",
 		"word_before": "Tunay",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w07",
+		"sentence": "Maingay ___ ang mga bata.",
+		"word_before": "Maingay",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w08",
+		"sentence": "May bahay ___ kami sa bukid.",
+		"word_before": "bahay",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w09",
+		"sentence": "Malumanay ___ ang boses niya.",
+		"word_before": "Malumanay",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w10",
+		"sentence": "Kumaway ___ ang bata.",
+		"word_before": "Kumaway",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w11",
+		"sentence": "Mahusay ___ siyang gumuhit.",
+		"word_before": "Mahusay",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w12",
+		"sentence": "Sabaw ___ ang gusto ko.",
+		"word_before": "Sabaw",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w13",
+		"sentence": "Kalabaw ___ ang alaga nila.",
+		"word_before": "Kalabaw",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w14",
+		"sentence": "Nagbigay ___ siya ng regalo.",
+		"word_before": "Nagbigay",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w15",
+		"sentence": "Naghintay ___ kami sa labas.",
+		"word_before": "Naghintay",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w16",
+		"sentence": "Sumabay ___ ako kay Ate.",
+		"word_before": "Sumabay",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w17",
+		"sentence": "Makulay ___ ang saranggola.",
+		"word_before": "Makulay",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w18",
+		"sentence": "Sisiw ___ ang hawak niya.",
+		"word_before": "Sisiw",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w19",
+		"sentence": "Lumangoy ___ ang mga bibe.",
+		"word_before": "Lumangoy",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w20",
+		"sentence": "Mababaw ___ ang sapa.",
+		"word_before": "Mababaw",
+		"pair": "din_rin",
+		"context": "wy",
+		"answer": "rin"
+	},
+	{
+		"id": "din_rin-w21",
+		"sentence": "Unggoy ___ ang nakita namin.",
+		"word_before": "Unggoy",
 		"pair": "din_rin",
 		"context": "wy",
 		"answer": "rin"
