@@ -16,6 +16,11 @@ extends Camera3D
 @export var swing_behind := 1.2       ## how fast it swings back behind a moving target (0 = never)
 @export var smoothing := 12.0         ## how fast it catches up with the target
 @export var wait_after_drag := 1.5    ## seconds after a drag before it swings back on its own
+## The camera swings behind only while the target walks roughly away from it (within
+## this many degrees of straight ahead). Walking sideways or toward the camera then keeps
+## the view still, so a held stick walks a straight line instead of a circle (the stick is
+## relative to the camera). 180 = always swing (the sea, where the boat turns slowly).
+@export_range(0, 180) var swing_cone_degrees := 60.0
 @export var keep_out_of_ground := false  ## pull in when a hill (collision) is between camera and child
 
 var target: Node3D
@@ -43,7 +48,8 @@ func _process(delta: float) -> void:
 	var at := target.global_position
 	var moved := Vector2(at.x - _last_target.x, at.z - _last_target.z).length() if _last_target != Vector3.INF else 0.0
 	_last_target = at
-	if swing_behind > 0.0 and focus_point == null and _since_drag > wait_after_drag and moved > 0.0005:
+	var ahead := absf(angle_difference(yaw, behind_yaw())) <= deg_to_rad(swing_cone_degrees)
+	if swing_behind > 0.0 and ahead and focus_point == null and _since_drag > wait_after_drag and moved > 0.0005:
 		yaw = lerp_angle(yaw, behind_yaw(), 1.0 - exp(-swing_behind * delta))
 	place(1.0 - exp(-smoothing * delta))
 
@@ -78,10 +84,25 @@ func behind_yaw() -> float:
 	return atan2(-facing.x, -facing.z)
 
 
-## Puts the camera behind the target at once (on arrival, after a teleport).
+## Puts the camera behind the target at once (on arrival, after a teleport). When a prop
+## stands right behind the target (a stall after a contest, the signpost at the spawn),
+## the camera turns a little to the nearest side with a clear view instead of starting
+## inside the prop.
 func snap_behind() -> void:
 	yaw = behind_yaw()
+	if target != null and _reach_at(yaw) < distance * 0.6:
+		for step in [0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]:
+			if _reach_at(yaw + step) >= distance * 0.9:
+				yaw += step
+				break
 	place(1.0)
+
+
+## How far out the camera can sit at this yaw before a prop is in the way.
+func _reach_at(at_yaw: float) -> float:
+	var look := target.global_position + Vector3(0, look_height, 0)
+	var back := Basis(Vector3.UP, at_yaw) * Basis(Vector3.RIGHT, deg_to_rad(pitch_degrees)) * Vector3(0, 0, 1)
+	return _clear_distance(look, back)
 
 
 ## Moves the camera `weight` of the way (1 = all the way) to its place.
@@ -104,6 +125,9 @@ func place(weight: float) -> void:
 func add_occluder(node: Node3D, radius: float) -> void:
 	if node == null or node == target:
 		return
+	# A prop wider than where it blocks feet (the signpost's boards, a stall's awning)
+	# sets "camera_radius" so the camera keeps clear of all of it.
+	radius = maxf(radius, float(node.get_meta("camera_radius", 0.0)))
 	var top := node.global_position.y + 2.0
 	for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 		var box := mesh.global_transform * mesh.get_aabb()

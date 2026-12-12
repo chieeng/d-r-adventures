@@ -332,12 +332,14 @@ func _add_station_props() -> void:
 		stall.global_position = _marker("Stall").global_position + Vector3(1.1, 0, 0)
 		stall.rotation.y = PI / 2  # its counter faces the dock, Aling Nena behind it
 		stall.set_meta("block_radius", 1.3)
+		stall.set_meta("camera_radius", 2.0)  # the awning and the star sign
 	if _villagers.has("paligsahan"):
 		var paligsahan: PackedScene = load(PALIGSAHAN_PATH)
 		var table := _take(paligsahan, "MedalTable")
 		add_child(table)
 		table.global_position = _marker("Plaza").global_position + Vector3(1.8, 0, 0.8)
 		table.set_meta("block_radius", 0.9)
+		table.set_meta("camera_radius", 1.4)
 		var flags := _take(paligsahan, "Banderitas")
 		add_child(flags)
 		# In the station scene the flags hang across z = 12.2; here, behind the table.

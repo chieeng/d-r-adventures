@@ -404,6 +404,7 @@ func _add_card() -> void:
 	person.draw.connect(func() -> void: _draw_person(person, Vector2(32, person.size.y / 2.0), 15.0, Color(0.6, 0.66, 0.75)))
 	_code.add_child(person)
 	_code.text_submitted.connect(func(_t: String) -> void: _on_go())
+	_code.text_changed.connect(_on_code_typed)
 	rows.add_child(_code)
 	if _first == null:
 		_first = _code
@@ -746,6 +747,18 @@ func _on_export_place_chosen(confirmed: bool, paths: PackedStringArray, _filter:
 
 func _show_export_place(place: String) -> void:
 	_message.text = (Texts.EXPORT_DONE % int(_exported.attempts)) + "\n" + (Texts.EXPORT_WHERE % place)
+
+
+## The field always shows the code exactly as it will be saved (upper case, no spaces,
+## Ñ as N), so a child never signs in as someone else without seeing it; the "too
+## short" line goes away as soon as they type again.
+func _on_code_typed(typed: String) -> void:
+	var clean := Profile.clean_code(typed)
+	if clean != typed:
+		_code.text = clean
+		_code.caret_column = clean.length()
+	if _message.text == Texts.CODE_TOO_SHORT:
+		_message.text = ""
 
 
 func _on_go() -> void:

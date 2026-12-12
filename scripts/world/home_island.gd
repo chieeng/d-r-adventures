@@ -366,11 +366,13 @@ func _add_progress() -> void:
 	stand.name = "MedalStand"
 	stand.position = MEDAL_STAND_AT
 	stand.set_meta("block_radius", 0.8)
+	stand.set_meta("camera_radius", 1.3)
 	add_child(stand)
 	var post: Node3D = preload("res://assets/models/signpost.glb").instantiate()
 	post.name = "Signpost"
 	post.position = SIGNPOST_AT
 	post.set_meta("block_radius", 0.4)
+	post.set_meta("camera_radius", 1.3)  # the two boards reach well past the post
 	add_child(post)
 	refresh_progress()
 

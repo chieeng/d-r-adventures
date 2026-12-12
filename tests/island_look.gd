@@ -119,6 +119,11 @@ func _check_buttons(sfx: GDScript) -> void:
 	_store.current.coins = 41
 	hud.home_button.pressed.emit()
 	await _frames(3)
+	var still: Script = _main.screen().get_script()
+	check(still != null and not still.resource_path.ends_with("start_screen.gd"), "one tap on home does not quit")
+	check(_main.pause_menu.is_open(), "home opens the pause panel to ask first")
+	_main.pause_menu.go_to_start()
+	await _frames(3)
 	var script: Script = _main.screen().get_script()
 	check(script != null and script.resource_path.ends_with("start_screen.gd"), "home shows the start screen")
 	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PROFILES))

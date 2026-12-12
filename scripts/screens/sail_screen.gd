@@ -470,6 +470,7 @@ func _build_world() -> void:
 	_camera.pitch_degrees = CAMERA_WIDE_PITCH
 	_camera.min_pitch_degrees = -70.0
 	_camera.swing_behind = 0.8
+	_camera.swing_cone_degrees = 180.0  # the boat turns slowly: keep following it round
 	add_child(_camera)
 	_camera.current = true
 

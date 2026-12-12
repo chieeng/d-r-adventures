@@ -15,7 +15,7 @@ extends RefCounted
 
 const FEEDBACK_NONE := ""
 const FEEDBACK_EXPLAIN := "explain"  ## 1st miss: full help back + game-terms hint
-const FEEDBACK_EXAMPLE := "example"  ## 2nd miss: rule in words (+ worked example in fishing)
+const FEEDBACK_EXAMPLE := "example"  ## 2nd miss: rule in words and a worked example
 const FEEDBACK_SHOW := "show"        ## 3rd+ miss: rule again; fishing moves the fitting button
 
 const REVIEW_GAP_FIRST := 3   ## a first-attempt miss comes back after 3 other sentences
@@ -348,10 +348,11 @@ func _feedback(item: Dictionary) -> Dictionary:
 		return feedback
 	feedback.stage = FEEDBACK_EXAMPLE if _attempt_no == 2 else FEEDBACK_SHOW
 	feedback.rule = Texts.rule(item.word_before, decided.context, decided.ending, decided.answer)
+	# A worked example after the second miss in every game (Design Brief Must 5).
+	var example := example_for(item)
+	if not example.is_empty():
+		feedback.example = Texts.example(example)
 	if game == Texts.GAME_FISHING:
-		var example := example_for(item)
-		if not example.is_empty():
-			feedback.example = Texts.example(example)
 		feedback.move_button = _attempt_no >= 3
 	return feedback
 

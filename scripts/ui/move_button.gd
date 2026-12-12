@@ -27,9 +27,33 @@ const SOUNDS := {
 
 
 ## The button for a game's move that gives `form` (word from Texts.MOVES).
+## Every move button carries a round badge with its letter, so ROLYO and RAGASA both read
+## "r" and DAGIT and DAPA both read "d": the move names change per game, the letter does not.
 static func for_move(game: String, form: String) -> Button:
 	var icons: Dictionary = ICONS.get(game, {})
-	return make(Texts.MOVES[game][form], icons.get(form), COLOURS[form])
+	var b := make(Texts.MOVES[game][form], icons.get(form), COLOURS[form])
+	add_badge(b, form, COLOURS[form])
+	return b
+
+
+static func add_badge(b: Button, letter: String, color: Color) -> void:
+	var badge := Label.new()
+	badge.name = "Badge"
+	badge.text = letter
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge.add_theme_font_size_override("font_size", 34)
+	badge.add_theme_color_override("font_color", color.darkened(0.35))
+	var round_box := StyleBoxFlat.new()
+	round_box.bg_color = Color.WHITE
+	round_box.border_color = INK
+	round_box.set_border_width_all(4)
+	round_box.set_corner_radius_all(28)
+	badge.add_theme_stylebox_override("normal", round_box)
+	badge.position = Vector2(-14, -14)
+	badge.size = Vector2(56, 56)
+	b.add_child(badge)
 
 
 static func make(text: String, icon: Texture2D, color: Color) -> Button:

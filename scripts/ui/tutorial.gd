@@ -246,8 +246,13 @@ func _button(text: String, color: Color, width: float) -> Button:
 	return b
 
 
-## Puts the card where it covers none of the parts it points at: the middle if it can,
-## else the top or bottom middle, else a side.
+## Where the card stood on the last step: it stays there while that covers nothing, so
+## Susunod does not jump around from step to step.
+var _card_at: Variant = null
+
+
+## Puts the card where it covers none of the parts it points at: where it was on the
+## last step if it can, else the middle, else the top or bottom middle, else a side.
 func _place_card() -> void:
 	if not is_instance_valid(card):
 		return
@@ -266,6 +271,8 @@ func _place_card() -> void:
 		Vector2(left, middle_y), Vector2(right, middle_y), Vector2(left, bottom),
 		Vector2(right, bottom), Vector2(left, top), Vector2(right, top),
 	]
+	if _card_at != null:
+		tries.push_front(_card_at)
 	var rects := target_rects()
 	var best: Vector2 = tries[0]
 	var best_overlap := INF
@@ -280,6 +287,7 @@ func _place_card() -> void:
 		if overlap == 0.0:
 			break
 	card.position = best
+	_card_at = best
 	pointers.queue_redraw()
 
 
@@ -630,7 +638,7 @@ func _pic_lamps(size: Vector2) -> void:
 	box.bg_color = Color(0.05, 0.15, 0.25, 0.85)
 	box.set_corner_radius_all(16)
 	picture.draw_style_box(box, Rect2(30, 22, 330, 126))
-	var lamps := [[12, true, "consonant"], [5, false, "vowel"], [0, false, "wy"]]
+	var lamps := [[12, true, "vowel"], [5, false, "consonant"], [0, false, "wy"]]  # the HUD's order
 	for i in 3:
 		var c := Vector2(90 + i * 105, 70)
 		HudStats.draw_lamp(picture, c, 26.0, lamps[i][0], 12, lamps[i][1])

@@ -32,9 +32,16 @@ const TESTER_PREFIX := "TEST"  ## codes starting with TEST open everything (test
 
 
 ## Upper case, keeps only A-Z, 0-9 and "-", cut to 10 characters.
+## Letters with marks become the plain letter (Ñ is common in Filipino names), so
+## "Niño" is NINO and not NIO; spaces and other signs are dropped.
+const PLAIN_LETTERS := {"Ñ": "N", "Á": "A", "À": "A", "Â": "A", "É": "E", "È": "E", "Ê": "E",
+		"Í": "I", "Ì": "I", "Î": "I", "Ó": "O", "Ò": "O", "Ô": "O", "Ú": "U", "Ù": "U", "Û": "U", "Ü": "U"}
+
+
 static func clean_code(text: String) -> String:
 	var code := ""
 	for ch in text.strip_edges().to_upper():
+		ch = PLAIN_LETTERS.get(ch, ch)
 		if (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9") or ch == "-":
 			code += ch
 	return code.substr(0, CODE_MAX)

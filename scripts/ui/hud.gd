@@ -129,13 +129,15 @@ func _add_corner() -> void:
 		x += UiKit.CORNER_SIZE.x + CORNER_GAP
 
 
-## Home: saves and goes back to the start screen, like the pause panel's Bumalik sa Simula.
+## Home: opens the pause panel, which asks the real question (Ituloy or Bumalik sa
+## Simula). The top-left corner is where a child's thumb rests, so one stray tap must
+## never end the session.
 func go_home() -> void:
 	var node: Node = self
 	while node and node.get("pause_menu") == null:
 		node = node.get_parent()
 	if node:
-		node.get("pause_menu").go_to_start()
+		node.get("pause_menu").open()
 
 
 ## The talk card like the mockup: a wide cream card, the speaker's name on an orange

@@ -87,7 +87,10 @@ func shown() -> Dictionary:
 
 
 ## The count beside the pips: right answers of those played so far ("8/12").
+## Before the first sentence of that kind it shows a dash, not a broken-looking "0/0".
 static func short_count(row: Dictionary) -> String:
+	if int(row.count) == 0:
+		return "–"
 	return "%d/%d" % [int(row.correct), int(row.count)]
 
 

@@ -29,6 +29,7 @@ const DECORATION_NAMES := {
 	"KuboUpgrade": "Bagong balkonahe at banderitas",  # [New porch and banderitas] (GDD 9.1)
 }
 
+var _in_journal := false  ## the catch journal is showing (Balik goes back to the summary)
 var decorations: Node  ## the home island's Decorations node
 
 var _body: VBoxContainer
@@ -50,8 +51,14 @@ func _ready() -> void:
 	var journal := UiKit.button(Texts.ISLA_KO_JOURNAL, UiKit.GO_COLOR, 200)
 	journal.pressed.connect(_show_journal)
 	top.add_child(journal)
+	# One Balik for the whole card: from the catch journal it goes back to the summary,
+	# from the summary it closes Isla Ko.
 	var back := UiKit.button(Texts.BACK, UiKit.BACK_COLOR, 140)
-	back.pressed.connect(func() -> void: closed.emit())
+	back.pressed.connect(func() -> void:
+		if _in_journal:
+			_show_summary()
+		else:
+			closed.emit())
 	top.add_child(back)
 	rows.add_child(top)
 	var scroll := ScrollContainer.new()
@@ -72,6 +79,7 @@ func _clear() -> void:
 
 func _show_summary() -> void:
 	_clear()
+	_in_journal = false
 	var bituin: int = Store.bituin()
 	var profile: Dictionary = Store.current
 	_body.add_child(UiKit.label(Texts.ISLA_KO_BITUIN % bituin, UiKit.TEXT_BIG, UiKit.TITLE_COLOR))
@@ -109,9 +117,7 @@ func _show_summary() -> void:
 
 func _show_journal() -> void:
 	_clear()
-	var back := UiKit.button(Texts.BACK, UiKit.BACK_COLOR, 140)
-	back.pressed.connect(_show_summary)
-	_body.add_child(back)
+	_in_journal = true
 	var caught: Dictionary = Store.current.caught
 	if caught.is_empty():
 		_body.add_child(UiKit.label(Texts.JOURNAL_EMPTY, UiKit.FONT_SIZE, UiKit.TEXT_COLOR, true))

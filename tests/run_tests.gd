@@ -276,7 +276,7 @@ func test_feedback_stages() -> void:
 		check(not str(r.feedback).to_lower().contains("mali"), "never says mali")
 
 
-func test_running_has_no_example_or_moving_button() -> void:
+func test_running_has_example_but_no_moving_button() -> void:
 	var areas := _areas()
 	var profile := Profile.create("ANA-04", 4, areas)
 	var trainer := _trainer("takbo", profile, 1)
@@ -284,7 +284,7 @@ func test_running_has_no_example_or_moving_button() -> void:
 	trainer.submit(_other(shown))
 	var r2 := trainer.submit(_other(shown))
 	check(not r2.feedback.rule.is_empty(), "running gives the rule in words")
-	check(r2.feedback.example.is_empty(), "running has no worked example")
+	check(r2.feedback.example.begins_with("Halimbawa:"), "running gives a worked example too (Must 5)")
 	check(not trainer.submit(_other(shown)).feedback.move_button, "running moves no button")
 
 
@@ -461,6 +461,8 @@ func test_profile_code() -> void:
 	check_eq(Profile.clean_code(" ana-04 "), "ANA-04", "upper case")
 	check_eq(Profile.clean_code("a.n a!"), "ANA", "other characters removed")
 	check_eq(Profile.clean_code("ABCDEFGHIJKL"), "ABCDEFGHIJ", "cut to 10")
+	check_eq(Profile.clean_code("Niño"), "NINO", "Ñ becomes N, not dropped")
+	check_eq(Profile.clean_code("José"), "JOSE", "accented letters become plain letters")
 	check(not Profile.is_valid_code("A"), "1 character is too short")
 	check(Profile.is_valid_code("AB"), "2 characters")
 	var tester := Profile.create("TEST-1", 4, _areas())
