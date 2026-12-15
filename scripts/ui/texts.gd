@@ -226,7 +226,8 @@ const HUD_LAMP_TIP := "Ilaw ng %s: %d/%d tama. Sindihan ito para sa medalya!"
 const HUD_LAMP_TIP_LIT := "Ilaw ng %s: maliwanag na!"  # [The %s lamp: lit!]
 ## The bubble over a place or person the child can talk to (tap it, or walk closer).
 const TALK_PROMPT := "Usap"  # [Talk]
-const TALK_PROMPTS := {"hut": "Pasok", "dock": "Sakay", "sea": "Sakay"}  # [Go in, Get on board]
+## "hut" is the chest (baul) in the bahay kubo, which opens Isla Ko (teacher check).
+const TALK_PROMPTS := {"hut": "Buksan", "dock": "Sakay", "sea": "Sakay"}  # [Open, Get on board]
 
 const FISH_CAST := "Pindutin ang tubig para maghagis."  # [Tap the water to cast.] (Pampang 3D; teacher check)
 const PRACTICE_NEXT := "Susunod"  # [Next]

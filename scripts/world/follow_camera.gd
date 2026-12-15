@@ -21,12 +21,21 @@ extends Camera3D
 ## the view still, so a held stick walks a straight line instead of a circle (the stick is
 ## relative to the camera). 180 = always swing (the sea, where the boat turns slowly).
 @export_range(0, 180) var swing_cone_degrees := 60.0
+## In a room (see `room_view`): how steeply the camera looks down and how far back it is.
+@export_range(-80, 0) var room_pitch_degrees := -40.0
+@export var room_distance := 7.5
 @export var keep_out_of_ground := false  ## pull in when a hill (collision) is between camera and child
 
 var target: Node3D
 var yaw := 0.0  ## 0 = behind a target that faces -z (the camera looks north)
 ## While set (a Vector3), the camera looks at this point instead of the target.
 var focus_point: Variant = null
+## While set (a turn in radians), the child is in a house's room (WalkInHouse): the camera
+## looks in from the room's front, higher and steeper, like a doll's house, and does not
+## turn with a drag or swing behind the child.
+var room_view: Variant = null
+## What the "keep out of the ground" ray hits (physics layers).
+var ray_mask := WalkInHouse.CAMERA_MASK
 
 ## Things that may stand between the camera and the target: {node, radius, top}. When one
 ## does, the camera comes in closer, in front of it, so the child is never hidden.
@@ -35,6 +44,7 @@ var _occluders: Array[Dictionary] = []
 var _drag_index := -1
 var _since_drag := 100.0
 var _last_target := Vector3.INF
+var _room := 0.0  ## 0 in the open air, 1 in the room view (eased between)
 
 
 func _ready() -> void:
@@ -48,8 +58,12 @@ func _process(delta: float) -> void:
 	var at := target.global_position
 	var moved := Vector2(at.x - _last_target.x, at.z - _last_target.z).length() if _last_target != Vector3.INF else 0.0
 	_last_target = at
+	var in_room := room_view != null and focus_point == null
+	_room = move_toward(_room, 1.0 if in_room else 0.0, delta * 2.5)
 	var ahead := absf(angle_difference(yaw, behind_yaw())) <= deg_to_rad(swing_cone_degrees)
-	if swing_behind > 0.0 and ahead and focus_point == null and _since_drag > wait_after_drag and moved > 0.0005:
+	if in_room:
+		yaw = lerp_angle(yaw, float(room_view), 1.0 - exp(-5.0 * delta))
+	elif swing_behind > 0.0 and ahead and focus_point == null and _since_drag > wait_after_drag and moved > 0.0005:
 		yaw = lerp_angle(yaw, behind_yaw(), 1.0 - exp(-swing_behind * delta))
 	place(1.0 - exp(-smoothing * delta))
 
@@ -71,6 +85,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Turns the camera as for a drag of `pixels` (x turns around, y tilts).
 func turn(pixels: Vector2) -> void:
+	if room_view != null:
+		return  # the room is always seen from its front
 	yaw -= pixels.x * turn_per_pixel
 	pitch_degrees = clampf(pitch_degrees - pixels.y * turn_per_pixel * 40.0, min_pitch_degrees, max_pitch_degrees)
 	_since_drag = 0.0
@@ -110,11 +126,13 @@ func place(weight: float) -> void:
 	if target == null:
 		return
 	var look: Vector3 = focus_point if focus_point != null else target.global_position + Vector3(0, look_height, 0)
-	var pitch := deg_to_rad(pitch_degrees)
+	var room := smoothstep(0.0, 1.0, _room)
+	var pitch := deg_to_rad(lerpf(pitch_degrees, room_pitch_degrees, room))
 	var back := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Vector3(0, 0, 1)
 	var reach := distance if focus_point != null else _clear_distance(look, back)
-	if keep_out_of_ground and is_inside_tree():
+	if keep_out_of_ground and is_inside_tree() and room_view == null:
 		reach = _clear_of_ground(look, back, reach)
+	reach = lerpf(reach, room_distance, room)
 	global_position = global_position.lerp(look + back * reach, clampf(weight, 0.0, 1.0))
 	if global_position.distance_to(look) > 0.01:
 		look_at(look)
@@ -137,7 +155,7 @@ func add_occluder(node: Node3D, radius: float) -> void:
 
 ## Shortens `reach` so no ground (a hill) is between the point looked at and the camera.
 func _clear_of_ground(look: Vector3, back: Vector3, reach: float) -> float:
-	var query := PhysicsRayQueryParameters3D.create(look, look + back * (reach + 0.6))
+	var query := PhysicsRayQueryParameters3D.create(look, look + back * (reach + 0.6), ray_mask)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return reach

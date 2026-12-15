@@ -37,6 +37,7 @@ SKIN_SHADE = (0.68, 0.47, 0.34)
 WHITE = (1.0, 1.0, 1.0)
 GREY_SHADE = (0.80, 0.80, 0.80)
 EYE = (0.09, 0.07, 0.06)
+BROW = (0.20, 0.13, 0.09)
 GLINT = (1.0, 1.0, 1.0)
 CHEEK = (0.94, 0.56, 0.50)
 MOUTH = (0.52, 0.20, 0.18)
@@ -234,11 +235,18 @@ def build_person():
     for s, n in ((1, "l"), (-1, "r")):
         x = s * LEG_X
         body.on("shin_" + n).cone(skin, 7, 0.075, 0.085, KNEE_Z - 0.08, loc=(x, 0, (KNEE_Z + 0.08) / 2))
-        body.on("shin_" + n).box(SLIPPER, (0.15, 0.25, 0.08), loc=(x, -0.04, 0.04))
+        body.on("shin_" + n).ico(skin, 0.082, loc=(x, -0.005, KNEE_Z))  # the knee: no gap when the leg bends
+        # A foot in a slipper: the sole, the foot on it with a rounded toe, and the strap.
+        body.on("shin_" + n).box(SLIPPER, (0.15, 0.26, 0.045), loc=(x, -0.045, 0.022))
+        body.on("shin_" + n).box(SKIN_SHADE, (0.115, 0.17, 0.055), loc=(x, -0.03, 0.07))
+        body.on("shin_" + n).ico(SKIN, 0.062, loc=(x, -0.125, 0.07), scale=(1.0, 0.9, 0.55))
+        body.on("shin_" + n).box(SLIPPER, (0.135, 0.035, 0.07), loc=(x, -0.085, 0.078), rot=(0.25, 0, 0))
         ax = s * ARM_X
         body.on("upperarm_" + n).cone(skin, 7, 0.065, 0.07, 0.12, loc=(ax, 0, ELBOW_Z + 0.04))
         body.on("forearm_" + n).cone(skin, 7, 0.058, 0.065, ELBOW_Z - 0.74, loc=(ax, 0, (ELBOW_Z + 0.74) / 2))
-        body.on("forearm_" + n).ico(SKIN, 0.075, loc=(ax, -0.01, 0.70))
+        body.on("forearm_" + n).ico(skin, 0.068, loc=(ax, 0, ELBOW_Z))  # the elbow
+        body.on("forearm_" + n).ico(SKIN, 0.075, loc=(ax, -0.01, 0.70), scale=(0.85, 1.0, 1.1))
+        body.on("forearm_" + n).ico(SKIN, 0.034, loc=(ax - s * 0.05, -0.05, 0.725))  # the thumb
     body.on("spine").cone(skin, 7, 0.07, 0.07, 0.1, loc=(0, 0, NECK_Z + 0.02))
     head_z = 1.47
     body.on("head").sphere(shade_z(SKIN_SHADE, SKIN, 1.25, 1.6), 0.26, u=12, v=8, loc=(0, 0, head_z))
@@ -249,14 +257,28 @@ def build_person():
         body.on("head").ico(GLINT, 0.014, loc=(s * 0.095 + 0.012, -0.252, head_z + 0.035))
         body.on("head").sphere(CHEEK, 0.045, u=8, v=6, loc=(s * 0.165, -0.2, head_z - 0.065),
                                 scale=(1, 0.35, 0.7))
-    body.on("head").sphere(MOUTH, 0.04, u=8, v=6, loc=(0, -0.245, head_z - 0.095), scale=(1.0, 0.35, 0.5))
+        # An eyebrow, its inner end a touch lower than its outer end: a bright, friendly look.
+        body.on("head").box(BROW, (0.075, 0.014, 0.018), loc=(s * 0.097, -0.238, head_z + 0.078),
+                            rot=(0, s * -0.16, s * -0.12))
+    body.on("head").ico(SKIN_SHADE, 0.024, loc=(0, -0.258, head_z - 0.03), scale=(1.0, 0.8, 0.8))  # a button nose
+    # A smile: a wide mouth with its corners turned up.
+    body.on("head").sphere(MOUTH, 0.04, u=8, v=6, loc=(0, -0.245, head_z - 0.098), scale=(1.0, 0.35, 0.42))
+    for s in (1, -1):
+        body.on("head").ico(MOUTH, 0.014, loc=(s * 0.046, -0.243, head_z - 0.086), scale=(1.2, 0.5, 1.0))
     body.bind(arm)
 
     shirt = Rig("Shirt", seed=22)
+    trim = shade_z(tint(GREY_SHADE, 0.82), tint(GREY_SHADE, 0.95), 0.3, 1.3)  # collar, cuffs, hems: a darker shade
     shirt.on("spine").cone(light, 9, 0.24, 0.27, 0.46, loc=(0, 0, 1.0), kind="shirt")
+    shirt.on("spine").cone(trim, 9, 0.248, 0.246, 0.045, loc=(0, 0, 0.792), kind="shirt")   # the hem
+    shirt.on("spine").cone(trim, 9, 0.15, 0.11, 0.05, loc=(0, 0, 1.245), kind="shirt")      # the collar
+    shirt.on("spine").box(trim, (0.1, 0.02, 0.085), loc=(0.11, -0.247, 1.07), kind="shirt")  # a chest pocket
     for s, n in ((1, "l"), (-1, "r")):
         shirt.on("upperarm_" + n).cone(light, 7, 0.09, 0.095, 0.2, loc=(s * ARM_X, 0, SHOULDER_Z - 0.06),
                                        kind="shirt")
+        shirt.on("upperarm_" + n).ico(light, 0.1, loc=(s * (ARM_X - 0.01), 0, SHOULDER_Z + 0.025), kind="shirt")  # a round shoulder
+        shirt.on("upperarm_" + n).cone(trim, 7, 0.098, 0.098, 0.035, loc=(s * ARM_X, 0, SHOULDER_Z - 0.15),
+                                       kind="shirt")  # the sleeve's cuff
     shirt.bind(arm)
 
     pants = Rig("Pants", seed=23)
@@ -264,6 +286,8 @@ def build_person():
                           loc=(0, 0, 0.7), kind="shirt")
     for s, n in ((1, "l"), (-1, "r")):
         pants.on("thigh_" + n).cone(light, 7, 0.1, 0.11, 0.31, loc=(s * LEG_X, 0, HIP_Z - 0.145), kind="shirt")
+        pants.on("thigh_" + n).cone(tint(GREY_SHADE, 0.85), 7, 0.108, 0.108, 0.035,
+                                    loc=(s * LEG_X, 0, HIP_Z - 0.285), kind="shirt")  # the shorts' cuff
     pants.bind(arm)
 
     trousers = Rig("Trousers", seed=24)  # long pants (Mang Tibo): covers the shins
@@ -276,7 +300,15 @@ def build_person():
     dark = shade_z(GREY_SHADE, WHITE, 1.3, 1.75)
     hair.on("head").sphere(dark, 0.275, u=12, v=8, loc=(0, 0.045, head_z + 0.07), scale=(1, 1, 0.82),
                            kind="shirt")
-    hair.on("head").box(dark, (0.42, 0.08, 0.1), loc=(0, -0.2, head_z + 0.17), rot=(0.35, 0, 0), kind="shirt")
+    # A fringe of chunky tufts, sideburns, hair down to the nape and a small cowlick, in
+    # place of the one flat strip the hair had in front.
+    for x, roll, drop in ((-0.17, -0.5, 0.03), (-0.06, 0.35, 0.0), (0.06, -0.3, 0.012), (0.17, 0.5, 0.035)):
+        hair.on("head").box(dark, (0.135, 0.085, 0.125), loc=(x, -0.2 + abs(x) * 0.18, head_z + 0.17 - drop),
+                            rot=(0.35, roll, 0), kind="shirt")
+    for sd in (1, -1):
+        hair.on("head").box(dark, (0.05, 0.11, 0.15), loc=(sd * 0.245, -0.07, head_z + 0.04), kind="shirt")
+    hair.on("head").sphere(dark, 0.21, u=8, v=6, loc=(0, 0.1, head_z - 0.04), scale=(1.08, 0.8, 0.8), kind="shirt")
+    hair.on("head").cone(dark, 4, 0.055, 0.0, 0.11, loc=(0.03, 0.0, head_z + 0.3), rot=(0.5, 0.35, 0), kind="shirt")
     hair.bind(arm)
 
     bun = Rig("Bun", seed=26)

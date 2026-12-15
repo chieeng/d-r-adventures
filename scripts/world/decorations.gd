@@ -30,6 +30,10 @@ func show_for(bituin: int) -> void:
 	for child in get_children():
 		if child is Node3D and child.has_meta("bituin"):
 			child.visible = bituin >= int(child.get_meta("bituin"))
+			# The porch has a deck and steps the child walks on: only while it is there.
+			for body in child.find_children("*", "StaticBody3D", true, false):
+				(body as StaticBody3D).collision_layer = WalkInHouse.SOLID if child.visible else 0
+				(body as StaticBody3D).collision_mask = 0
 
 
 ## The real total when a learner is signed in, otherwise the preview value.

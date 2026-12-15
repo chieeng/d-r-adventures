@@ -190,24 +190,7 @@ static func _draw_gull(canvas: CanvasItem, at: Vector2, span: float, flap: float
 
 ## One palm leaf: a curved stem from `base` at `angle` with leaflets on both sides.
 static func _draw_frond(canvas: CanvasItem, base: Vector2, angle: float, length: float, bend: float) -> void:
-	var dir := Vector2.from_angle(angle)
-	var side := dir.orthogonal()
-	var steps := 14
-	var spine := PackedVector2Array()
-	for i in steps + 1:
-		var t := float(i) / steps
-		spine.append(base + dir * length * t + side * bend * length * t * t)
-	for i in range(2, steps):
-		var t := float(i) / steps
-		var p := spine[i]
-		var along := (spine[i + 1] - spine[i - 1]).normalized()
-		var across := along.orthogonal()
-		var reach := length * 0.32 * sin(PI * t) + 8.0
-		for s: float in [-1.0, 1.0]:
-			var tip := p + across * s * reach + along * reach * 0.55
-			var leaf := PackedVector2Array([p - along * 6.0, tip, p + along * 10.0])
-			canvas.draw_colored_polygon(leaf, LEAF if s > 0 else LEAF_DARK)
-	canvas.draw_polyline(spine, LEAF_DARK, 4.0, true)
+	UiKit.draw_frond(canvas, base, angle, length, bend)  # one draw call a frond
 
 
 # --- the title ---

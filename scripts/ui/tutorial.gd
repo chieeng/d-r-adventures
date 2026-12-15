@@ -474,6 +474,17 @@ func _hut(base: Vector2) -> void:
 			base + Vector2(38, -38)]), Color(0.75, 0.55, 0.25))
 
 
+## The chest (baul) in the bahay kubo, with its star: it opens Isla Ko.
+func _chest(base: Vector2) -> void:
+	picture.draw_rect(Rect2(base + Vector2(-30, -34), Vector2(60, 34)), WOOD)
+	picture.draw_rect(Rect2(base + Vector2(-33, -44), Vector2(66, 12)), Color(0.8, 0.6, 0.35))
+	var points := PackedVector2Array()
+	for i in 10:
+		var angle := -PI / 2 + i * PI / 5
+		points.append(base + Vector2(0, -17) + Vector2(cos(angle), sin(angle)) * (11.0 if i % 2 == 0 else 4.6))
+	picture.draw_colored_polygon(points, Color(0.99, 0.82, 0.22))
+
+
 func _palm(base: Vector2) -> void:
 	picture.draw_line(base, base + Vector2(6, -60), WOOD, 7.0, true)
 	var top := base + Vector2(6, -60)
@@ -539,7 +550,7 @@ func _pic_talk(size: Vector2) -> void:
 	var xs := [size.x * 0.18, size.x * 0.5, size.x * 0.82]
 	var words := [Texts.TALK_PROMPT, Texts.TALK_PROMPTS.hut, Texts.TALK_PROMPTS.dock]
 	_child(Vector2(xs[0], size.y - 18))
-	_hut(Vector2(xs[1], size.y - 14))
+	_chest(Vector2(xs[1], size.y - 14))
 	# The dock: planks into the water.
 	picture.draw_rect(Rect2(xs[2] - 50, size.y - 30, 100, 16), WOOD)
 	picture.draw_rect(Rect2(xs[2] - 40, size.y - 14, 8, 14), WOOD)

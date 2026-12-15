@@ -10,23 +10,40 @@ const HOME_GROUND := preload("res://assets/models/island_tahanan.glb")  ## hill,
 const PLAIN_GROUND := preload("res://assets/models/island_home.glb")  ## islands still to come
 const PALM := preload("res://scenes/world/props/palm_tree.tscn")
 const HUT := preload("res://assets/models/hut.glb")
-## Each island builds its own kind of house: a bahay kubo at home and on the islands
-## still to come, a fisher's plank house on Isla Bukal, a tall stilt house on Isla Loro.
+## Every island's house is a bahay kubo the child can walk into; each island builds it of
+## its own things: sawali and nipa at home and on the small islands, nipa shingles on the
+## fishing island Isla Bukal, two-tone amakan and cogon on tall posts on Isla Loro.
 const HOUSES := {
 	"din_rin": preload("res://assets/models/house_bukal.glb"),
 	"daw_raw": preload("res://assets/models/house_loro.glb"),
 }
+## Where each island's two houses stand on its hub and how they are turned: x, degrees,
+## z (0 degrees = the door faces south, 90 = east). The houses are big enough to walk into,
+## so every kind of ground needs its own places for them: clear of the hill, the stream,
+## the road and the paths, with the stairs toward where the child comes from.
+const HUB_HOUSES := {
+	"din_rin": [Vector3(-9.6, 90, 1.2), Vector3(-9.6, 90, 9.0)],   # west of the stream, facing the bridge
+	"daw_raw": [Vector3(-12.0, 82, 1.0), Vector3(-12.0, 98, 8.8)], # a step back from the road
+	"": [Vector3(-6.3, 60, -4.3), Vector3(-6.3, 120, 4.6)],        # the small round islands
+}
+## Village palms that would stand in a house now, and where they go instead (x, z).
+const HUB_PALMS := {
+	"din_rin": {"Palm2": Vector2(-14.6, -1.2), "Palm3": Vector2(-14.4, 6.6)},
+	"daw_raw": {"Palm2": Vector2(-15.8, -2.8), "Palm3": Vector2(-15.6, 12.4)},
+}
+## The houses are full size now; on an island seen from far away they are drawn smaller,
+## so its silhouette stays what it was.
+const FAR_HOUSE := 0.6
+
 ## Grounds of their own, with their palms and huts (x, z in the island's frame).
 const OWN := {
 	"din_rin": {
 		"ground": preload("res://assets/models/island_bukal.glb"),
 		"palms": [Vector2(8, -10), Vector2(6, 8.5), Vector2(-13, -1), Vector2(-12.5, 6.5), Vector2(0.6, 11)],
-		"huts": [Vector2(-8.5, 1.5), Vector2(-8, 8.5)],
 	},
 	"daw_raw": {  # Isla Loro: the big island with the jungle mountain, river and falls
 		"ground": preload("res://assets/models/island_loro.glb"),
 		"palms": [],
-		"huts": [Vector2(-8.5, 1.5), Vector2(-8, 8.5)],
 		# About 120 m across, for the messenger's long run: from far away it is drawn
 		# smaller, centred, so it fits its place on the sea like the other islands.
 		"far_size": 0.33,
@@ -62,8 +79,10 @@ static func make(area_id: String) -> Node3D:
 		cull_far_bamboo(ground)
 		for at: Vector2 in own.palms:
 			_add(body, PALM.instantiate(), at, 1.1, FAR_SIZE)
-		for at: Vector2 in own.huts:
-			_add(body, house(area_id).instantiate(), at, 1.25, 1.2 / sqrt(size))  # a little bigger on a shrunk island, not 3x
+		for spot: Vector3 in hub_houses(area_id):
+			var far_house := new_house(area_id, false)
+			far_house.rotation_degrees.y = spot.y
+			_add(body, far_house, Vector2(spot.x, spot.z), 1.25, FAR_HOUSE * 1.2 / sqrt(size))  # a little bigger on a shrunk island, not 3x
 		root.set_meta("sea_turn", -90.0)  # its dock side (east) faces south on the sea
 	elif area_id.is_empty():
 		# The home island has grown a highland to the north: from far away it is drawn
@@ -87,9 +106,18 @@ static func house(area_id: String) -> PackedScene:
 	return HOUSES.get(area_id, HUT)
 
 
-## How far the camera and the child keep from an area's house (it grows with the porch).
-static func house_radius(area_id: String) -> float:
-	return {"din_rin": 2.4, "daw_raw": 2.1}.get(area_id, 1.75)
+## A new house for an area's island. `walk_in`: the child can go inside (its unseen
+## shapes are kept); otherwise it is only looked at and they are taken off.
+static func new_house(area_id: String, walk_in: bool) -> Node3D:
+	var model: Node3D = house(area_id).instantiate()
+	if not walk_in:
+		WalkInHouse.scenery(model)
+	return model
+
+
+## Where an area's two houses stand on its hub: x, degrees, z (see HUB_HOUSES).
+static func hub_houses(area_id: String) -> Array:
+	return HUB_HOUSES.get(area_id, HUB_HOUSES[""])
 
 
 ## Bamboo clumps (Isla Loro) are in ground cells of their own (tools/blender BAMBOO_CELLS);

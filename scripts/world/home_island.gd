@@ -5,6 +5,8 @@ extends Node3D
 
 signal talk_chosen(talk_id: String)
 
+const GULL := preload("res://scenes/world/props/gull.tscn")
+const GULLS_OVER := Vector3(2.0, 11.0, -8.0)  ## the middle of the gulls' circles, above the treetops
 const HINT_WALK := "Gamitin ang joystick para maglakad."  # [Use the joystick to walk.]
 ## The walk hint is only for a new player: it shows on their first session until the
 ## child has walked this many seconds, then it is saved in the profile as seen.
@@ -31,7 +33,10 @@ const LAMP_DARK := Color(0.32, 0.27, 0.22)
 ## "!" over the hut, Mang Ambo and the dock until the child has gone to each once.
 const SEEN_TALK := "talk_"  ## + talk id, in profile.seen_hints
 const NEW_SIGN_HEIGHT := 2.4
-const NEW_SIGN_HEIGHTS := {"hut": 4.6}  ## over the hut's roof
+## The hut's "!" floats over its roof, where it is seen from the yard. Its talk (the baul
+## that opens Isla Ko) is inside, so its bubble floats just over the chest.
+const HUT_SIGN_HEIGHT := 6.5
+const HUT_PROMPT_HEIGHT := 1.5
 const FAR_RANGE := preload("res://assets/models/far_range.glb")
 const TREES_FILE := "res://data/home_trees.json"
 const PLANT_REACH := 34.0  ## metres from the camera to a plant cell's middle where it is hidden
@@ -55,6 +60,8 @@ var _last_position := Vector3.ZERO
 var _new_signs := {}  ## talk id -> the "!" floating over that place
 var _asked: TalkSpot  ## the spot whose talk bubble the child tapped (opens from further away)
 var _time := 0.0
+var _gulls: Array[Node3D] = []
+var _houses: Array = []  ## the houses the child can walk into (WalkInHouse)
 
 @onready var _player: Node3D = $Player
 @onready var _camera: FollowCamera = $Camera
@@ -69,6 +76,7 @@ func _ready() -> void:
 	IslandLooks.add_landmark_block(self, "")
 	_add_tree_blocks()
 	AmbientLife.add(self, _player)
+	_add_gulls()
 	_add_far_islands()
 	_add_far_range()
 	_add_progress()
@@ -85,7 +93,7 @@ func _ready() -> void:
 	_hud.talk_prompt.tapped.connect(open_talk)
 	for spot: TalkSpot in get_tree().get_nodes_in_group("talk_spot"):
 		if is_ancestor_of(spot):  # the bubble shows where the "!" is (or was)
-			spot.prompt_height = NEW_SIGN_HEIGHTS.get(spot.talk_id, NEW_SIGN_HEIGHT) + PROMPT_OVER_SIGN
+			spot.prompt_height = HUT_PROMPT_HEIGHT if spot.talk_id == "hut" else NEW_SIGN_HEIGHT + PROMPT_OVER_SIGN
 	if _is_new_player():
 		_hud.show_hint(HINT_WALK)
 		_walk_hint_showing = true
@@ -96,6 +104,7 @@ func _ready() -> void:
 		_camera.add_occluder(node, float(node.get_meta("block_radius")))
 	for person in get_node("People").get_children():
 		_camera.add_occluder(person as Node3D, 0.45)
+	_houses = [WalkInHouse.prepare($Hut/Model)]
 	_camera.snap_behind()
 	# On arrival (Continue, or back from the sea) the child turns round to greet the
 	# learner: its face is on the screen. The camera stays put, and the child turns to
@@ -106,6 +115,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_spin_new_signs()
+	_fly_gulls()
+	WalkInHouse.track(_houses, _player.global_position, _camera)
 	# The bangka sits right of centre, clear of the panel on the left.
 	if _focus:
 		_camera.focus_point = _focus.global_position - _camera.global_basis.x * FOCUS_SHIFT
@@ -173,8 +184,7 @@ func _nearest_spot() -> TalkSpot:
 	var best: TalkSpot
 	var best_distance := INF
 	for spot: TalkSpot in get_tree().get_nodes_in_group("talk_spot"):
-		var offset := spot.global_position - _player.global_position
-		var distance := Vector2(offset.x, offset.z).length()
+		var distance := spot.flat_distance(_player.global_position)
 		if distance < spot.radius and distance < best_distance:
 			best = spot
 			best_distance = distance
@@ -351,8 +361,29 @@ func _add_tree_blocks() -> void:
 		holder.add_child(block)
 
 
+## Two gulls circle slowly over the island, as over the other islands' villages, so the
+## sky at home is not empty.
+func _add_gulls() -> void:
+	for i in 2:
+		var gull: Node3D = GULL.instantiate()
+		gull.name = "Gull%d" % (i + 1)
+		gull.scale = Vector3.ONE * 1.5
+		add_child(gull)
+		_gulls.append(gull)
+	_fly_gulls()
+
+
+func _fly_gulls() -> void:
+	for i in _gulls.size():
+		var angle := _time * (0.22 + i * 0.06) + i * PI
+		var radius := 12.0 + i * 5.0
+		_gulls[i].position = GULLS_OVER + Vector3(cos(angle) * radius, i * 1.5 + sin(_time * 0.8 + i) * 0.5, sin(angle) * radius)
+		_gulls[i].rotation.y = atan2(-sin(angle), cos(angle))  # along the circle
+
+
 ## The island model has no collision of its own; the child's ground check needs it.
 func _add_ground_collision(root: Node) -> void:
+	PondWater.apply(root)  # ripples of light on the ponds and streams
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh_name := String(mesh.name)
 		if mesh_name.contains("Canopy") or mesh_name.contains("Water") or mesh_name.contains("Foam"):
@@ -549,7 +580,10 @@ func _add_new_signs() -> void:
 		IslandScreen._paint(mark, IslandScreen.SIGN_NEXT)
 		mark.scale = Vector3.ONE * IslandScreen.SIGN_SIZE
 		add_child(mark)
-		mark.set_meta("base", spot.global_position + Vector3(0, NEW_SIGN_HEIGHTS.get(spot.talk_id, NEW_SIGN_HEIGHT), 0))
+		var base := spot.global_position + Vector3(0, NEW_SIGN_HEIGHT, 0)
+		if spot.talk_id == "hut":
+			base = ($Hut as Node3D).global_position + Vector3(0, HUT_SIGN_HEIGHT, 0)
+		mark.set_meta("base", base)
 		mark.global_position = mark.get_meta("base")
 		_new_signs[spot.talk_id] = mark
 

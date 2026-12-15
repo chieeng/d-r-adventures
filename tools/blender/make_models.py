@@ -140,6 +140,8 @@ class Part:
     `color` is an sRGB tuple or a function (position, face_normal) -> sRGB tuple.
     `jitter` varies the brightness of each face a little, for a hand-made look."""
 
+    force_kind = None  ## when set (a house to walk into), every piece is this kind: one surface
+
     def __init__(self, name, seed=1):
         self.name = name
         self.bm = bmesh.new()
@@ -155,6 +157,7 @@ class Part:
         return verts
 
     def paint(self, verts, color, jitter=0.0, kind="flat"):
+        kind = self.force_kind or kind
         if kind not in self.kinds:
             self.kinds.append(kind)
         slot = self.kinds.index(kind)
@@ -951,7 +954,7 @@ TAHANAN_POINT_DIR = math.radians(118)     # the rocky point
 TAHANAN_COVE_DIR = math.radians(58)       # the cove
 TAHANAN_POOLS = [(-7.6, 14.2, 0.9), (-8.9, 16.6, 0.65), (-6.4, 17.0, 0.55)]  # x, z, radius
 TAHANAN_PATHS = [
-    [(-4.0, -0.6), (-1.5, 1.4), (2.0, 2.4), (6.0, 2.4), (9.0, 2.2), (11.6, 2.0)],  # hut -> dock
+    [(-3.7, -1.0), (-1.5, 1.4), (2.0, 2.4), (6.0, 2.4), (9.0, 2.2), (11.6, 2.0)],  # the hut's stairs -> dock
     [(9.0, 2.2), (10.4, 3.9)],                                                # -> Mang Ambo
     [(-1.5, 1.4), (-2.2, 4.8), (-3.6, 8.6)],                                  # -> the rocky point
     [(0.0, 0.8), (0.4, -3.0)],                                                # -> the garden
@@ -1622,8 +1625,8 @@ def build_island_tahanan():
         ag = rng.uniform(0, 2 * math.pi)
         r = rng.uniform(1.0, 6.0)
         x, z = hx + math.cos(ag) * r, hz + math.sin(ag) * r * 0.75
-        if math.hypot(x + 4.0, z + 3.0) < 5.5:
-            continue  # keep clear of the hut
+        if math.hypot(x + 4.3, z + 5.0) < 6.5:
+            continue  # keep clear of the hut (it is big enough to walk into now)
         size = rng.uniform(0.35, 0.7)
         p.ico(rock_col, size, loc=(x, -z, tahanan_height(x, z) + size * 0.1),
               scale=(1.0, 0.85, 0.7), jitter=0.07)
@@ -1859,10 +1862,10 @@ def build_island_tahanan():
     # The signature plants: gumamela and sampaguita in the village's yards and along the
     # highland's paths (never on a path, a prop, or where someone stands to talk).
     srng = random.Random(41)
-    village_props = [(-4, -3, 3.4), (11.5, 2, 2.5), (11, 4.6, 2.0), (3, 5, 2.0), (5, -6, 1.2), (-8, 5, 1.2),
+    village_props = [(-4.3, -5.0, 4.8), (-3.7, -9.2, 1.6), (11.5, 2, 2.5), (11, 4.6, 2.0), (3, 5, 2.0), (5, -6, 1.2), (-8, 5, 1.2),
                      (8, -10, 1.2), (-11.5, -4, 1.2), (-3, 8, 1.2), (0.6, -4.6, 2.2), (3.6, -4.1, 1.6),
-                     (-7.5, -0.8, 2.6), (6, -1.5, 2.6), (10.8, -0.8, 2.2), (-6.8, 2.6, 2.0), (-1.4, 0.4, 1.6),
-                     (1.6, 3.4, 1.4), (-4, -0.9, 1.8), (-5.3, -1.4, 1.0), (-2.7, -1.4, 1.0), (-6.0, -14.6, 2.5)]
+                     (-8.4, 0.6, 2.6), (6, -1.5, 2.6), (10.8, -0.8, 2.2), (-6.8, 2.6, 2.0), (-1.4, 0.4, 1.6),
+                     (1.6, 3.4, 1.4), (-3.7, -1.0, 1.8), (-5.2, -1.3, 1.0), (-2.2, -1.3, 1.0), (-6.0, -14.6, 2.5)]
 
     def yard(x, z, clear=1.6):
         if any(math.hypot(x - px, z - pz) < pr + 0.8 for px, pz, pr in village_props):
@@ -1956,29 +1959,80 @@ def build_island_tahanan():
         print("PROP %-10s want %.2f got %.2f %s" % (name, want, got, "" if abs(got - want) < 0.04 else "<-- OFF"))
 
 
+def rope_wrap(p, x, y, z, r, turns=3, colour=None):
+    """A few turns of rope round a post at (x, y, z): the lashings that hold island
+    carpentry together."""
+    for k in range(turns):
+        p.cone(tint(colour or ROPE, 0.92 + 0.08 * (k % 2)), 6, r, r, 0.035, loc=(x, y, z + k * 0.04))
+
+
+def base_stones(p, spots, s=1.0):
+    """Small stones round the foot of a post, mossy on top."""
+    def col(co, n):
+        c = mix(ROCK_LOW, ROCK_HIGH, min(max(co.z / (0.3 * s), 0.0), 1.0))
+        return mix(c, MOSS, 0.4) if n.z > 0.8 else c
+    for (x, y, r) in spots:
+        p.boulder(col, r * s, loc=(x, y, r * s * 0.35), scale=(1.0, 1.0, 0.7), jitter=0.06)
+
+
+def grass_tuft(p, x, y, s=1.0, blades=5):
+    """A tuft of grass blades at the foot of something standing on the ground."""
+    for k in range(blades):
+        a = k * 2 * math.pi / blades + p.rng.uniform(-0.3, 0.3)
+        d = (math.cos(a), math.sin(a), 0.0)
+        reach = s * p.rng.uniform(0.16, 0.26)
+        base = (x, y, 0.0)
+        tip = (x + d[0] * reach, y + d[1] * reach, s * p.rng.uniform(0.22, 0.34))
+        _leaf(p, base, tip, (-d[1], d[0], 0.0), 0.035 * s, 0.08 * s, GRASS_DARK, GRASS_LIGHT)
+
+
 def build_medal_stand():
     """A little bamboo frame beside the hut for the islands' medals (pegs; the medals are
-    added in Godot when won). Faces +Z in Godot (-Y here). Pegs at x = -0.45 and 0.45, z 1.15."""
+    added in Godot when won). Faces +Z in Godot (-Y here). Pegs at x = -0.45 and 0.45, z 1.15.
+    It has a small nipa roof, rope lashings at the joints and stones at its feet."""
     p = Part("MedalStand", seed=31)
-    p.box(WOOD_DARK, (1.7, 0.5, 0.12), loc=(0, 0, 0.06), jitter=0.05)
+    p.box(shade_z(WOOD_DARK, tint(WOOD_DARK, 1.2), 0.0, 0.12), (1.7, 0.5, 0.12), loc=(0, 0, 0.06), jitter=0.05)
     for x in (-0.8, 0.8):
-        p.rod(BAMBOO_B, (x, 0, 0.1), (x, 0, 1.6), 0.06)
-        p.ico(BAMBOO_NODE, 0.075, loc=(x, 0, 1.62))
-    p.rod(BAMBOO_A, (-0.9, 0, 1.5), (0.9, 0, 1.5), 0.055)
+        for k in range(3):  # bamboo in joints, a node ring between them
+            p.cone(tint(BAMBOO_B, 0.95 + 0.05 * k), 6, 0.06, 0.06, 0.5, loc=(x, 0, 0.35 + k * 0.5))
+            p.cone(BAMBOO_NODE, 6, 0.068, 0.068, 0.03, loc=(x, 0, 0.6 + k * 0.5))
+        rope_wrap(p, x, 0, 1.44, 0.075)
+    p.rod(BAMBOO_A, (-0.95, 0, 1.5), (0.95, 0, 1.5), 0.055)
     p.box(WOOD, (1.5, 0.06, 0.5), loc=(0, 0.02, 1.15), jitter=0.06)  # backboard
+    for x in (-0.5, 0.0, 0.5):  # the gaps between its three planks
+        if x != 0.0:
+            p.box(WOOD_DARK, (0.015, 0.065, 0.5), loc=(x * 0.5, 0.02, 1.15))
     p.box(PLANK_RED, (1.5, 0.07, 0.08), loc=(0, 0.0, 1.43))
     for x in (-0.45, 0.45):
         p.rod(WOOD_DARK, (x, -0.02, 1.32), (x, -0.16, 1.32), 0.025)
+    # A small nipa roof over the board: two thatch slopes and a ridge pole.
+    for side in (-1, 1):
+        pts = [(-1.05, 0.0, 1.95), (1.05, 0.0, 1.95), (1.1, side * 0.42, 1.66), (-1.1, side * 0.42, 1.66)]
+        p.poly(lambda co, n: mix(NIPA_EDGE, NIPA_A, (co.z - 1.66) / 0.29), pts,
+               [[0, 1, 2, 3]] if side < 0 else [[3, 2, 1, 0]], kind="two", jitter=0.05)
+        for k in range(5):  # the thatch's ragged lower edge
+            x = -0.84 + k * 0.42
+            p.poly(NIPA_EDGE, [(x - 0.2, side * 0.42, 1.66), (x + 0.2, side * 0.42, 1.66), (x, side * 0.47, 1.58)],
+                   [[0, 1, 2]], kind="two")
+    p.rod(BAMBOO_B, (-1.1, 0, 1.96), (1.1, 0, 1.96), 0.04)
+    for x in (-0.8, 0.8):
+        p.rod(BAMBOO_B, (x, 0, 1.6), (x, 0, 1.93), 0.04)
+    base_stones(p, [(-0.95, -0.2, 0.13), (0.92, 0.18, 0.11), (0.6, -0.3, 0.08)])
+    grass_tuft(p, -0.7, 0.3)
+    grass_tuft(p, 0.98, -0.2, 0.8)
+    p.grade(ao_height=0.9)
     p.finish()
 
 
 def build_signpost():
     """A post with one board for each island and a lantern under it (lit in Godot when the
-    island's medal is won). Boards at heights 1.75 and 1.2, pointing -X and +X in Godot."""
+    island's medal is won). Boards at heights 1.75 and 1.2, pointing -X and +X in Godot.
+    The boards' faces stay plain for the names Godot writes on them."""
     p = Part("Signpost", seed=32)
-    p.ico(ROCK_LOW, 0.25, loc=(0, 0, 0.05), scale=(1, 1, 0.5))
+    base_stones(p, [(0.0, 0.12, 0.2), (-0.2, -0.1, 0.14), (0.2, -0.12, 0.12), (0.1, 0.3, 0.09)])
     p.box(shade_z(WOOD_DARK, WOOD, 0, 2.3), (0.16, 0.16, 2.3), loc=(0, 0, 1.15), jitter=0.04)
-    p.cone(NIPA_B, 4, 0.2, 0.0, 0.22, loc=(0, 0, 2.4), rot=(0, 0, math.pi / 4))
+    p.cone(NIPA_B, 4, 0.24, 0.0, 0.24, loc=(0, 0, 2.42), rot=(0, 0, math.pi / 4))
+    p.box(WOOD_DARK, (0.22, 0.22, 0.04), loc=(0, 0, 2.3))  # the cap's lip
     for side, z in ((-1, 1.75), (1, 1.2)):
         cx = side * 0.55
         p.box(WOOD, (0.95, 0.06, 0.3), loc=(cx, -0.1, z), jitter=0.05)
@@ -1989,8 +2043,17 @@ def build_signpost():
                       (side * 1.02, -0.1 + 0.03, z - 0.15)],
                [[0, 1, 2], [5, 4, 3], [0, 3, 4, 1], [1, 4, 5, 2], [2, 5, 3, 0]] if side > 0 else
                [[0, 2, 1], [3, 4, 5], [0, 1, 4, 3], [1, 2, 5, 4], [2, 0, 3, 5]])
+        # a darker frame strip above and below the board (the names sit between them)
+        for dz in (-0.165, 0.165):
+            p.box(WOOD_DARK, (0.95, 0.07, 0.03), loc=(cx, -0.1, z + dz))
+        # the brace that holds the board, and the rope that ties it to the post
+        p.rod(WOOD_DARK, (side * 0.08, 0.0, z - 0.42), (side * 0.5, -0.06, z - 0.16), 0.022, segments=4)
+        rope_wrap(p, 0, 0, z - 0.06, 0.125)
         # hook for the lantern
         p.rod(WOOD_DARK, (side * 0.85, -0.1, z - 0.15), (side * 0.85, -0.1, z - 0.3), 0.02)
+    grass_tuft(p, 0.28, 0.1)
+    grass_tuft(p, -0.26, 0.2, 0.8)
+    p.grade(ao_height=0.8)
     p.finish()
 
 
@@ -2817,9 +2880,7 @@ def build_island_loro():
 # ---------------------------------------------------------------- buildings and vessels
 
 # ---------------------------------------------------------------- houses, one style per island
-# Origin at the ground, door facing the camera (-Y in Blender = +Z in Godot). The home hut
-# keeps the old floor (about 2.6 square at 1.2 high) and eave corners (±1.73, -1.73, 2.7),
-# so the Kubo upgrade's porch and banderitas still fit it.
+# Origin at the ground, door facing the camera (-Y in Blender = +Z in Godot).
 
 CLAY = (0.78, 0.45, 0.28)
 CLAY_DARK = (0.58, 0.32, 0.20)
@@ -2832,236 +2893,1232 @@ TRIM_YELLOW = (0.96, 0.78, 0.22)
 TRIM_GREEN = (0.25, 0.62, 0.30)
 
 
-def gable_roof(p, length, half, eave_z, ridge_z, base, edge, strips=4):
-    """A thatched gable roof, ridge along X: each side is a few overlapping strips, lighter
-    towards the ridge, so it reads as layered nipa or cogon."""
-    run = half
+# ---------------------------------------------------------------- house building kit
+# Small pieces the houses and the yard props are put together from. Walls and roofs are
+# built from single flat faces (2 triangles) instead of boxes (12), so a house can carry
+# far more detail for the same number of triangles.
+
+DARK_INSIDE = (0.15, 0.10, 0.07)   # what is seen through a door or a window
+THATCH_UNDER = (0.36, 0.27, 0.15)  # the shaded underside of a thatch roof
+
+
+def facing(pts, toward):
+    """Orders a flat polygon's points so that its front looks `toward`."""
+    a, b, c = Vector(pts[0]), Vector(pts[1]), Vector(pts[2])
+    return list(pts) if (b - a).cross(c - a).dot(Vector(toward)) >= 0 else list(reversed(pts))
+
+
+def face(p, colour, pts, toward, kind="flat", jitter=0.0):
+    """One flat polygon through the points, its front toward `toward`."""
+    pts = facing(pts, toward)
+    return p.poly(colour, [tuple(q) for q in pts], [list(range(len(pts)))], kind=kind, jitter=jitter)
+
+
+def pole(p, colour, a, b, r, sides=4, caps=False):
+    """A thin pole from a to b with few sides (rails, rafters, ropes)."""
+    return p.rod(colour, a, b, r, segments=sides, caps=caps)
+
+
+def bead(p, colour, r, loc, scale=(1, 1, 1)):
+    """A tiny round thing (a fruit, a float, a bud): an eight-sided gem, 8 triangles."""
+    return p.sphere(colour, r, u=4, v=2, loc=loc, scale=scale)
+
+
+def thatch(p, e0, e1, r0, r1, base, edge, strips=5, teeth=10, lift=0.07, tooth=0.1, rng=None, wide=0.0):
+    """A slope of thatch between the eave line e0-e1 and the ridge line r0-r1: overlapping
+    layers, each lifted at its lower edge like a shingle and cut ragged along it, darker
+    where it tucks under the layer above. The lowest layer is seen from below too."""
+    e0, e1, r0, r1 = Vector(e0), Vector(e1), Vector(r0), Vector(r1)
+    n = (e1 - e0).cross(r0 - e0).normalized()
+    flip = n.z < 0
+    if flip:
+        n = -n
+    rng = rng or random.Random(1)
+    pointed = (r1 - r0).length < 1e-5
+    for k in range(strips):
+        t0 = k / strips
+        t1 = min(1.0, (k + 1.3) / strips)
+        b0, b1 = e0.lerp(r0, t0), e1.lerp(r1, t0)
+        u0, u1 = e0.lerp(r0, t1), e1.lerp(r1, t1)
+        if wide and (b1 - b0).length > 1e-5:
+            ext = (b1 - b0).normalized() * wide * (strips - k) / strips  # lower layers a little wider
+            b0, b1 = b0 - ext, b1 + ext
+        apex = pointed and t1 >= 1.0
+        bottom, top = [], []
+        for i in range(teeth + 1):
+            f = i / teeth
+            pb = b0.lerp(b1, f) + n * lift
+            pt = u0.lerp(u1, f) + n * 0.012
+            if 0 < i < teeth:
+                d = (pb - pt)
+                if d.length > 1e-5:
+                    pb = pb + d.normalized() * tooth * ((i % 2) * rng.uniform(0.6, 1.0) + rng.uniform(0.0, 0.25))
+            bottom.append(pb)
+            top.append(pt)
+        lo = mix(edge, base, 0.1 + 0.45 * t0)
+        hi = mix(edge, base, 0.65 + 0.35 * t1)
+        mid_b = (b0 + b1) / 2 + n * lift
+        span = (u0 + u1) / 2 - mid_b
+        l2 = max(span.length_squared, 1e-6)
+
+        def col(co, nrm, mid_b=mid_b, span=span, l2=l2, lo=lo, hi=hi):
+            s = max(0.0, min(1.0, (co - mid_b).dot(span) / l2))
+            return mix(lo, hi, s ** 0.6)
+
+        if apex:
+            pts = bottom + [top[0]]
+            faces = [[i, i + 1, teeth + 1] for i in range(teeth)]
+        else:
+            pts = bottom + top
+            faces = [[i, i + 1, teeth + 2 + i, teeth + 1 + i] for i in range(teeth)]
+        if flip:
+            faces = [list(reversed(f)) for f in faces]
+        p.poly(col, [tuple(q) for q in pts], faces, kind="flat" if k else "two", jitter=0.07)
+
+
+def thatch_roof(p, length, half, eave_z, ridge_z, base, edge, strips=6, teeth=11, rng=None,
+                wall_half=None, wall_top=None, rafters=5, crossed=True, weights=True, s=1.0):
+    """A thatched gable roof, ridge along X: layered thatch on both slopes over a dark
+    underside, a ridge cap with a bamboo pole, poles down the gable edges (crossed over
+    the ridge in the old way when `crossed`), rafter tails under the eaves and bamboo
+    weights laid over the thatch. `s` scales the poles and the thatch's thickness for a
+    small roof (a coop)."""
+    rng = rng or random.Random(3)
+    hx = length / 2
     rise = ridge_z - eave_z
-    slope = math.hypot(run, rise)
-    angle = math.atan2(rise, run)
+    slope = math.hypot(half, rise)
     for side in (-1, 1):
-        for k in range(strips):
-            t0 = k / strips
-            t1 = (k + 1.25) / strips
-            mid = (t0 + min(t1, 1.0)) / 2
-            y = side * run * (1 - mid)
-            z = eave_z + rise * mid + 0.03 * (strips - k)
-            colour = mix(edge, base, mid)
-            p.box(colour, (length + 0.1 * (strips - k), slope * (min(t1, 1.0) - t0), 0.1),
-                  loc=(0, y, z), rot=(-side * angle, 0, 0), jitter=0.04)
-    p.box(WOOD_DARK, (length + 0.3, 0.22, 0.16), loc=(0, 0, ridge_z + 0.06), jitter=0.03)
+        thatch(p, (-hx, side * half, eave_z), (hx, side * half, eave_z), (-hx, 0, ridge_z), (hx, 0, ridge_z),
+               base, edge, strips, teeth, lift=0.07 * s, tooth=0.1 * s, rng=rng, wide=0.06 * s)
+        face(p, THATCH_UNDER, [(-hx, side * half * 0.97, eave_z + 0.01), (hx, side * half * 0.97, eave_z + 0.01),
+                               (hx, 0, ridge_z - 0.03 * s), (-hx, 0, ridge_z - 0.03 * s)], (0, -side * rise, -half))
+        # the ridge cap: a short darker layer folded over the top
+        cap = 0.34 * s
+        cz = ridge_z - cap * rise / half + 0.1 * s
+        thatch(p, (-hx - 0.08 * s, side * cap, cz), (hx + 0.08 * s, side * cap, cz),
+               (-hx - 0.08 * s, 0, ridge_z + 0.1 * s), (hx + 0.08 * s, 0, ridge_z + 0.1 * s), mix(edge, base, 0.45),
+               tint(edge, 0.85), strips=1, teeth=teeth, lift=0.03 * s, tooth=0.07 * s, rng=rng)
+        up = Vector((0, -side * half, rise)) / slope  # up the slope on this side
+        for x in (-hx + 0.03 * s, hx - 0.03 * s):
+            foot = Vector((x, side * half * 1.02, eave_z + 0.06 * s))
+            top = Vector((x, 0, ridge_z + 0.12 * s)) + (up * 0.5 * s if crossed else Vector((0, 0, 0)))
+            pole(p, BAMBOO_B, foot, top, 0.045 * s, sides=4, caps=True)
+        if weights:
+            t = 0.42
+            y, z = side * half * (1 - t), eave_z + rise * t + 0.16 * s
+            pole(p, BAMBOO_GREEN, (-hx + 0.05, y, z), (hx - 0.05, y, z), 0.035 * s, sides=4, caps=True)
+        if wall_half is not None:  # rafter tails under the eave, following the slope
+            under = lambda y: eave_z + rise * (1 - abs(y) / half) - 0.06
+            for i in range(rafters):
+                x = -hx * 0.82 + i * (hx * 1.64) / (rafters - 1)
+                y0, y1 = wall_half - 0.12, half - 0.08
+                pole(p, WOOD_DARK, (x, side * y0, under(y0)), (x, side * y1, under(y1)), 0.035)
+    pole(p, BAMBOO_B, (-hx - 0.28 * s, 0, ridge_z + 0.19 * s), (hx + 0.28 * s, 0, ridge_z + 0.19 * s), 0.055 * s, sides=6,
+         caps=True)
 
 
-def gable_end(p, x, half, wall_top, ridge_z, colour):
-    """The triangle under a gable roof, filled with woven wall."""
-    p.poly(colour, [(x, -half, wall_top), (x, half, wall_top), (x, 0, ridge_z)], [[0, 1, 2]], kind="two")
-
-
-def woven_wall(p, a, b, z0, z1, cols, rows, shade_a, shade_b, thick=0.07):
-    """A sawali wall (woven bamboo) from corner a to corner b: a checker of small panels."""
-    ax, ay = a
-    bx, by = b
-    length = math.hypot(bx - ax, by - ay)
-    rot = math.atan2(by - ay, bx - ax)
-    cw, rh = length / cols, (z1 - z0) / rows
-    for i in range(cols):
-        for j in range(rows):
-            t = (i + 0.5) / cols
-            colour = shade_a if (i + j) % 2 == 0 else shade_b
-            p.box(colour, (cw * 0.98, thick, rh * 0.98),
-                  loc=(ax + (bx - ax) * t, ay + (by - ay) * t, z0 + (j + 0.5) * rh), rot=(0, 0, rot), jitter=0.03)
-
-
-def ladder(p, foot, top, colour, rungs=4):
-    fx, fy, fz = foot
-    tx, ty, tz = top
-    for side in (-0.28, 0.28):
-        p.rod(colour, (fx + side, fy, fz), (tx + side, ty, tz), 0.045, segments=6)
-    for k in range(1, rungs + 1):
-        t = k / (rungs + 1)
-        x, y, z = fx + (tx - fx) * t, fy + (ty - fy) * t, fz + (tz - fz) * t
-        p.rod(BAMBOO_NODE, (x - 0.3, y, z), (x + 0.3, y, z), 0.035, segments=5)
+def batten(p, colour, a, b, z, out, h=0.06, proud=0.055):
+    """A split-bamboo strip along a wall from a to b at height z, standing proud of it."""
+    (ax, ay), (bx, by), (ox, oy) = a, b, out
+    f0, f1 = (ax + ox * proud, ay + oy * proud), (bx + ox * proud, by + oy * proud)
+    face(p, colour, [(f0[0], f0[1], z - h / 2), (f1[0], f1[1], z - h / 2), (f1[0], f1[1], z + h / 2),
+                     (f0[0], f0[1], z + h / 2)], (ox, oy, 0), jitter=0.04)
+    face(p, tint(colour, 1.1), [(ax, ay, z + h / 2), (bx, by, z + h / 2), (f1[0], f1[1], z + h / 2),
+                                (f0[0], f0[1], z + h / 2)], (0, 0, 1))
+    face(p, tint(colour, 0.6), [(ax, ay, z - h / 2), (bx, by, z - h / 2), (f1[0], f1[1], z - h / 2),
+                                (f0[0], f0[1], z - h / 2)], (0, 0, -1))
 
 
 def jar(p, x, y, z, size=1.0):
-    p.sphere(shade_z(CLAY_DARK, CLAY, z, z + 0.6 * size), 0.28 * size, u=10, v=6, loc=(x, y, z + 0.26 * size),
+    """A banga (clay water jar): round belly, a neck and a dark mouth."""
+    p.sphere(shade_z(CLAY_DARK, CLAY, z, z + 0.6 * size), 0.28 * size, u=7, v=4, loc=(x, y, z + 0.26 * size),
              scale=(1, 1, 1.1), jitter=0.03)
-    p.cone(CLAY_DARK, 10, 0.13 * size, 0.15 * size, 0.1 * size, loc=(x, y, z + 0.56 * size))
+    p.cone(lambda co, n: DARK_INSIDE if n.z > 0.9 else CLAY_DARK, 7, 0.13 * size, 0.155 * size, 0.1 * size,
+           loc=(x, y, z + 0.56 * size))
 
 
-def shutter_window(p, x, y, z, width, facing, colour, propped=True):
-    """A window with a shutter hinged at the top and propped open with a stick (tukod)."""
-    fy = -1 if facing == "front" else 1
-    if facing in ("front", "back"):
-        p.box(WOOD_DARK, (width, 0.06, 0.5), loc=(x, y, z))
-        p.box(WOOD, (width + 0.14, 0.1, 0.07), loc=(x, y + fy * 0.03, z - 0.29))
-        if propped:
-            p.box(colour, (width + 0.06, 0.06, 0.55), loc=(x, y + fy * 0.24, z + 0.42), rot=(fy * 1.0, 0, 0), jitter=0.04)
-            p.rod(BAMBOO_B, (x, y + fy * 0.03, z - 0.25), (x, y + fy * 0.45, z + 0.2), 0.02)
+def potted_plant(p, x, y, z=0.0, s=1.0, flower=None, rng=None):
+    """A small clay pot with a fan of leaves and, when a colour is given, two flowers."""
+    rng = rng or random.Random(int(x * 100 + y * 10))
+    p.cone(shade_z(tint(TERRACOTTA, 0.75), TERRACOTTA, z, z + 0.2 * s), 6, 0.09 * s, 0.13 * s, 0.2 * s, loc=(x, y, z + 0.1 * s))
+    top = z + 0.2 * s
+    for k in range(5):
+        a = k * 2 * math.pi / 5 + rng.uniform(-0.3, 0.3)
+        d = (math.cos(a), math.sin(a))
+        reach = s * rng.uniform(0.16, 0.24)
+        _leaf(p, (x, y, top), (x + d[0] * reach, y + d[1] * reach, top + s * rng.uniform(0.16, 0.3)),
+              (-d[1], d[0], 0.0), 0.05 * s, 0.07 * s, GLOSSY_DARK, GLOSSY_LIGHT)
+    if flower:
+        for k in range(2):
+            a = 1.0 + k * 2.6
+            bead(p, flower, 0.04 * s, (x + 0.07 * s * math.cos(a), y + 0.07 * s * math.sin(a), top + 0.2 * s + 0.04 * k))
+
+
+def lantern(p, x, y, z, glow=(1.0, 0.86, 0.42)):
+    """A small hanging lantern: a glowing box under a cap, on a hook."""
+    p.box(glow, (0.13, 0.13, 0.17), loc=(x, y, z))
+    p.cone(WOOD_DARK, 4, 0.12, 0.02, 0.07, loc=(x, y, z + 0.12), rot=(0, 0, math.pi / 4))
+    p.box(WOOD_DARK, (0.15, 0.15, 0.025), loc=(x, y, z - 0.095))
+
+
+def firewood(p, x, y, length=0.6, along="x"):
+    """A small stack of split logs, three under two."""
+    for row, count in ((0, 3), (1, 2)):
+        for k in range(count):
+            off = (k - (count - 1) / 2) * 0.125
+            z = 0.065 + row * 0.105
+            c = tint(WOOD, 0.85 + 0.12 * ((k + row) % 2))
+            col = lambda co, n, c=c: tint(BAMBOO_A, 0.95) if abs(n.x if along == "x" else n.y) > 0.9 else c
+            if along == "x":
+                pole(p, col, (x - length / 2, y + off, z), (x + length / 2, y + off, z), 0.062, sides=5, caps=True)
+            else:
+                pole(p, col, (x + off, y - length / 2, z), (x + off, y + length / 2, z), 0.062, sides=5, caps=True)
+
+
+# ---------------------------------------------------------------- bahay kubo to walk into
+# Every island house is a bahay kubo, built the way they are in the Philippines and big
+# enough to go inside (asked for after the proposal: see the scope note in the QA report):
+#   - raised on posts (haligi), the space under the floor (silong) used for the mortar,
+#     firewood, jars and the hens;
+#   - a floor of split-bamboo slats (sahig);
+#   - walls of woven bamboo (sawali, amakan) or nipa shingles (pawid), framed with split
+#     bamboo, their windows shut with a panel hinged at the top and propped out with a
+#     stick (tukod);
+#   - a steep four-sided roof of nipa or cogon in layers, held down with bamboo, a short
+#     ridge and a small upright vent under each end of it for the kitchen's smoke;
+#   - bamboo stairs (hagdan) to the door, a wash platform with water jars (batalan) and a
+#     slatted rack outside the kitchen window where the dishes dry (banggera).
+# Each island's house differs in its walls and thatch, not in how it is built.
+# Each is exported as two pictures and three unseen shapes:
+#   <Name>         the shell: floor, posts, stairs, back and side walls, furniture
+#   <Name>Lid      the roof and the front wall, hidden while the child is in the room, so the
+#                  room is seen from the front like a doll's house
+#   <Name>Solid    floors, stairs, walls and furniture: what the child stands on or bumps into
+#   <Name>RoofCam  the roof: only the camera's ray sees it (it never looks through a roof)
+#   <Name>Room     the box that says where "inside" is
+# Everything in a house is drawn double-sided, so each picture is one surface (one draw
+# call) and a wall is a single skin seen from outside and from inside.
+
+class Solid:
+    """Unseen shapes exported with a house. Godot reads a mesh named '...-colonly' as a
+    static body with that shape and no picture."""
+
+    def __init__(self, name):
+        self.name = name
+        self.bm = bmesh.new()
+
+    def _face(self, pts, toward):
+        self.bm.faces.new([self.bm.verts.new(tuple(q)) for q in facing(pts, toward)])
+
+    def box(self, x0, x1, y0, y1, z0, z1):
+        res = bmesh.ops.create_cube(self.bm, size=1.0)
+        m = (Matrix.Translation(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
+             @ Matrix.Diagonal((abs(x1 - x0), abs(y1 - y0), abs(z1 - z0), 1.0)))
+        bmesh.ops.transform(self.bm, matrix=m, verts=res["verts"])
+
+    def ramp(self, a, b, c, d, thick=0.5):
+        """A sloping slab under the four corners a, b (top edge), c, d (foot edge): stairs
+        to walk up."""
+        a, b, c, d = Vector(a), Vector(b), Vector(c), Vector(d)
+        n = (b - a).cross(d - a).normalized()
+        if n.z < 0:
+            n = -n
+        top = (a, b, c, d)
+        low = [q - Vector((0, 0, thick)) for q in top]
+        centre = (a + b + c + d) / 4 - Vector((0, 0, thick / 2))
+        self._face(top, n)
+        self._face(low, -n)
+        for i, j in ((0, 1), (1, 2), (2, 3), (3, 0)):
+            quad = [top[i], top[j], low[j], low[i]]
+            mid = (quad[0] + quad[1] + quad[2] + quad[3]) / 4
+            self._face(quad, mid - centre)
+
+    def sheet(self, pts):
+        """A thin surface hit from both sides (a roof slope)."""
+        self.bm.faces.new([self.bm.verts.new(tuple(q)) for q in pts])
+        self.bm.faces.new([self.bm.verts.new(tuple(q)) for q in reversed(pts)])
+
+    def finish(self):
+        mesh = bpy.data.meshes.new(self.name)
+        self.bm.normal_update()
+        self.bm.to_mesh(mesh)
+        self.bm.free()
+        obj = bpy.data.objects.new(self.name + "-colonly", mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        return obj
+
+
+class House:
+    """The two pictures and three unseen shapes of a house to walk into (see above)."""
+
+    def __init__(self, name, seed):
+        self.shell = Part(name, seed=seed)
+        self.lid = Part(name + "Lid", seed=seed + 100)
+        self.shell.force_kind = self.lid.force_kind = "two"
+        self.solid = Solid(name + "Solid")
+        self.cam = Solid(name + "RoofCam")
+        self.room = Solid(name + "Room")
+
+    def finish(self):
+        for part in (self.shell, self.lid):
+            part.grade()
+            part.finish()
+        for shape in (self.solid, self.cam, self.room):
+            shape.finish()
+
+
+def wall_cells(length, z0, z1, openings):
+    """The rectangles (u0, u1, v0, v1) that tile a wall round its openings (u along the
+    wall, v up)."""
+    us = sorted({0.0, length} | {o[0] for o in openings} | {o[1] for o in openings})
+    vs = sorted({z0, z1} | {o[2] for o in openings} | {o[3] for o in openings})
+    cells = []
+    for ua, ub in zip(us, us[1:]):
+        for va, vb in zip(vs, vs[1:]):
+            um, vm = (ua + ub) / 2, (va + vb) / 2
+            if ub - ua < 1e-4 or vb - va < 1e-4:
+                continue
+            if any(o[0] < um < o[1] and o[2] < vm < o[3] for o in openings):
+                continue
+            cells.append((ua, ub, va, vb))
+    return cells
+
+
+def wall_frame(a, b, out):
+    """Returns at(u, v, w) for a wall from a to b facing `out`, and the wall's turn."""
+    (ax, ay), (bx, by), (ox, oy) = a, b, out
+    length = math.hypot(bx - ax, by - ay)
+    tx, ty = (bx - ax) / length, (by - ay) / length
+    return (lambda u, v, w=0.0: (ax + tx * u + ox * w, ay + ty * u + oy * w, v)), math.atan2(ty, tx)
+
+
+def wall(p, a, b, z0, z1, out, style, shades, openings=(), rng=None):
+    """A wall from corner a to corner b (x, y), its outside toward `out`, with holes for the
+    door and the windows: `openings` are (u0, u1, v0, v1), u in metres along the wall from
+    a, v heights. One skin, seen from both sides. Styles:
+      "sawali"  woven split bamboo: a checker of cells, each two tilted facets, so the weave
+                catches the light
+      "amakan"  woven bamboo in two tones that make a pattern of diamonds
+      "pawid"   nipa shingles in overlapping rows, ragged along their lower edges"""
+    (ax, ay), (bx, by) = a, b
+    length = math.hypot(bx - ax, by - ay)
+    at, _turn = wall_frame(a, b, out)
+    rng = rng or random.Random(int(ax * 31 + ay * 17 + z0 * 7))
+    for (ua, ub, va, vb) in wall_cells(length, z0, z1, openings):
+        if style in ("sawali", "amakan"):
+            cu, cv = (0.5, 0.46) if style == "sawali" else (0.46, 0.46)
+            nu, nv = max(1, round((ub - ua) / cu)), max(1, round((vb - va) / cv))
+            iu, iv = round(ua / cu), round(va / cv)
+            push = 0.03 if style == "sawali" else 0.012
+
+            def g(i, j, nu=nu, nv=nv, ua=ua, ub=ub, va=va, vb=vb):
+                inner = 0 < i < nu and 0 < j < nv
+                w = (push if (i + j) % 2 == 0 else -push) if inner else 0.0
+                return at(ua + (ub - ua) * i / nu, va + (vb - va) * j / nv, w)
+
+            for i in range(nu):
+                for j in range(nv):
+                    quad = [g(i, j), g(i + 1, j), g(i + 1, j + 1), g(i, j + 1)]
+                    gi, gj = i + iu, j + iv
+                    if style == "sawali":
+                        tris = [[0, 1, 2], [0, 2, 3]] if (i + j) % 2 == 0 else [[0, 1, 3], [1, 2, 3]]
+                        p.poly(shades[(gi + gj) % 2], quad, tris, kind="two", jitter=0.08)
+                    elif (gi + gj) % 2 == 0:  # each triangle belongs to the diamond round one corner
+                        p.poly(shades[gi % 2], [quad[0], quad[1], quad[3]], [[0, 1, 2]], kind="two", jitter=0.05)
+                        p.poly(shades[(gi + 1) % 2], [quad[1], quad[2], quad[3]], [[0, 1, 2]], kind="two", jitter=0.05)
+                    else:
+                        p.poly(shades[(gi + 1) % 2], [quad[0], quad[1], quad[2]], [[0, 1, 2]], kind="two", jitter=0.05)
+                        p.poly(shades[gi % 2], [quad[0], quad[2], quad[3]], [[0, 1, 2]], kind="two", jitter=0.05)
+        else:  # pawid
+            nv = max(1, round((vb - va) / 0.42))
+            teeth = max(2, round((ub - ua) / 0.4))
+            for j in range(nv):
+                v0, v1 = va + (vb - va) * j / nv, va + (vb - va) * min(j + 1.25, nv) / nv
+                low, high = shades[0], shades[1 + j % (len(shades) - 1)]
+                pts = []
+                for i in range(teeth + 1):
+                    u = ua + (ub - ua) * i / teeth
+                    drop = 0.0 if i in (0, teeth) or j == 0 else 0.07 * ((i % 2) * rng.uniform(0.5, 1.0) + rng.uniform(0.0, 0.3))
+                    pts.append(at(u, v0 - drop, 0.07))
+                for i in range(teeth + 1):
+                    pts.append(at(ua + (ub - ua) * i / teeth, v1, 0.01))
+                faces = [[i, i + 1, teeth + 2 + i, teeth + 1 + i] for i in range(teeth)]
+                p.poly(lambda co, n, v0=v0, v1=v1, low=low, high=high: mix(low, high, max(0.0, min(1.0, (co.z - v0) / (v1 - v0))) ** 0.6), pts, faces,
+                       kind="two", jitter=0.08)
+
+
+def wall_battens(p, a, b, z0, z1, out, openings, colour, rows, spacing=1.1):
+    """The split bamboo that frames a woven wall: strips across it at the heights `rows`
+    and upright strips about `spacing` apart, broken at the door and the windows. They
+    stand on the outside of the wall."""
+    (ax, ay), (bx, by) = a, b
+    length = math.hypot(bx - ax, by - ay)
+    at, _turn = wall_frame(a, b, out)
+    h, proud = 0.07, 0.05
+    for v in rows:
+        cuts = sorted((o[0] - 0.09, o[1] + 0.09) for o in openings if o[2] < v < o[3])
+        start = 0.0
+        for (c0, c1) in cuts + [(length, length)]:
+            if c0 - start > 0.05:
+                for (va, vb, wa, wb, k) in ((v - h / 2, v + h / 2, proud, proud, 1.0), (v + h / 2, v + h / 2, 0.0, proud, 1.12),
+                                            (v - h / 2, v - h / 2, 0.0, proud, 0.6)):
+                    p.poly(tint(colour, k), [at(start, va, wa), at(c0, va, wa), at(c0, vb, wb), at(start, vb, wb)], [[0, 1, 2, 3]], jitter=0.04)
+            start = max(start, c1)
+    count = max(1, round(length / spacing))
+    for i in range(1, count):
+        u = length * i / count
+        if any(o[0] - 0.12 < u < o[1] + 0.12 for o in openings):
+            continue
+        for (ua, ub, wa, wb, k) in ((u - h / 2, u + h / 2, proud, proud, 1.0), (u - h / 2, u - h / 2, 0.0, proud, 0.75),
+                                    (u + h / 2, u + h / 2, 0.0, proud, 0.75)):
+            p.poly(tint(colour, k), [at(ua, z0, wa), at(ub, z0, wb), at(ub, z1, wb), at(ua, z1, wa)], [[0, 1, 2, 3]], jitter=0.04)
+
+
+def opening_frame(p, a, b, out, o, colour, sill=True, head=True, jambs=True, t=0.08, d=0.2):
+    """The bamboo frame round a door or window opening o = (u0, u1, v0, v1): it stands
+    through the wall, so it is seen from both sides."""
+    at, turn = wall_frame(a, b, out)
+    u0, u1, v0, v1 = o
+    if jambs:
+        for u in (u0 - t / 2, u1 + t / 2):
+            p.box(colour, (t, d, v1 - v0), loc=at(u, (v0 + v1) / 2), rot=(0, 0, turn), jitter=0.04)
+    if head:
+        p.box(colour, (u1 - u0 + 2 * t, d, t), loc=at((u0 + u1) / 2, v1 + t / 2), rot=(0, 0, turn), jitter=0.04)
+    if sill:
+        p.box(tint(colour, 1.12), (u1 - u0 + 0.2, d + 0.1, 0.06), loc=at((u0 + u1) / 2, v0 - 0.03), rot=(0, 0, turn))
+
+
+def tukod(p, a, b, out, o, shades, drop=0.42, reach=0.58):
+    """A window's shutter the way a bahay kubo has it: a woven panel hinged at the top of
+    the opening, pushed out at the bottom and held there by a stick (the tukod), so it
+    shades the window like an awning."""
+    at, _turn = wall_frame(a, b, out)
+    u0, u1, v0, v1 = o
+    hinge_v, hinge_w = v1 + 0.04, 0.09
+    tip_v, tip_w = hinge_v - drop, hinge_w + reach
+    cols, rows = 3, 2
+    for i in range(cols):
+        for j in range(rows):
+            ua, ub = u0 - 0.05 + (u1 - u0 + 0.1) * i / cols, u0 - 0.05 + (u1 - u0 + 0.1) * (i + 1) / cols
+            f0, f1 = j / rows, (j + 1) / rows
+            pts = [at(ua, hinge_v + (tip_v - hinge_v) * f0, hinge_w + (tip_w - hinge_w) * f0),
+                   at(ub, hinge_v + (tip_v - hinge_v) * f0, hinge_w + (tip_w - hinge_w) * f0),
+                   at(ub, hinge_v + (tip_v - hinge_v) * f1, hinge_w + (tip_w - hinge_w) * f1),
+                   at(ua, hinge_v + (tip_v - hinge_v) * f1, hinge_w + (tip_w - hinge_w) * f1)]
+            p.poly(shades[(i + j) % len(shades)], pts, [[0, 1, 2, 3]], kind="two", jitter=0.06)
+    for u in (u0 - 0.05, u1 + 0.05):  # the panel's bamboo edges
+        pole(p, BAMBOO_B, at(u, hinge_v, hinge_w), at(u, tip_v, tip_w), 0.02)
+    pole(p, BAMBOO_B, at(u1 - 0.14, v0 + 0.02, 0.1), at(u1 - 0.14, tip_v + 0.02, tip_w - 0.03), 0.018)
+
+
+def door_leaf(p, hinge, width, z0, z1, out, swing, shades, cols=2, rows=4, flip=1):
+    """A woven door standing open: hinged at `hinge` (x, y) on a wall facing `out`, swung
+    by `swing` radians; `flip` -1 hinges it on the other side. A checker of panels with a
+    Z of bamboo across it, seen from both sides."""
+    ox, oy = out
+    tx, ty = -oy * flip, ox * flip
+    dx, dy = tx * math.cos(swing) + ox * math.sin(swing), ty * math.cos(swing) + oy * math.sin(swing)
+    hx, hy = hinge
+    rh = (z1 - z0) / rows
+    at = lambda u, v: (hx + dx * u, hy + dy * u, v)
+    for i in range(cols):
+        for j in range(rows):
+            p.poly(shades[(i + j) % len(shades)], [at(width * i / cols, z0 + j * rh), at(width * (i + 1) / cols, z0 + j * rh),
+                                                  at(width * (i + 1) / cols, z0 + (j + 1) * rh), at(width * i / cols, z0 + (j + 1) * rh)],
+                   [[0, 1, 2, 3]], kind="two", jitter=0.05)
+    for (u0, v0, u1, v1) in ((0.04, z0 + 0.12, width - 0.04, z0 + 0.12), (0.04, z1 - 0.12, width - 0.04, z1 - 0.12),
+                             (0.04, z0 + 0.12, width - 0.04, z1 - 0.12)):
+        pole(p, tint(shades[0], 0.7), at(u0, v0), at(u1, v1), 0.03, sides=4, caps=True)
+
+
+def hip_roof(h, hx, hy, eave_z, ridge_z, gablet, base, edge, rng, strips=6, teeth=(13, 11), y0=0.0):
+    """The roof of a bahay kubo, all of it in the lid: four steep slopes of thatch in ragged
+    layers under a short ridge, a small upright triangle under each end of the ridge (a vent
+    for the kitchen's smoke), bamboo along the hips and over the ridge, and split bamboo
+    laid across the thatch to hold it down. hx, hy: half the roof's length and depth at the
+    eaves. Returns half the ridge's length."""
+    lid, cam = h.lid, h.cam
+    rise = ridge_z - eave_z
+    slope = rise / hy
+    gz = ridge_z - gablet
+    gy = hy * gablet / rise
+    rh = max(0.3, hx - (rise - gablet) / slope)
+    lower = max(1, strips - 1)
+    under = lambda pts: [(q[0] * 0.985, y0 + (q[1] - y0) * 0.985, q[2] - 0.05) for q in pts]
+    lerp3 = lambda a, b, t: tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+    for s in (-1, 1):
+        # the long slope on this side of the ridge
+        e0, e1 = (-hx, y0 + s * hy, eave_z), (hx, y0 + s * hy, eave_z)
+        g0, g1 = (-rh, y0 + s * gy, gz), (rh, y0 + s * gy, gz)
+        r0, r1 = (-rh, y0, ridge_z), (rh, y0, ridge_z)
+        thatch(lid, e0, e1, g0, g1, base, edge, lower, teeth[0], rng=rng)
+        thatch(lid, (g0[0] - 0.04, g0[1], g0[2]), (g1[0] + 0.04, g1[1], g1[2]), (r0[0] - 0.04, r0[1], r0[2]),
+               (r1[0] + 0.04, r1[1], r1[2]), base, edge, 1, 5, rng=rng)
+        six = [e0, e1, g1, r1, r0, g0]
+        lid.poly(THATCH_UNDER, under(six), [[0, 1, 2, 3, 4, 5]])
+        cam.sheet(six)
+        c0, c1 = lerp3(e0, g0, 0.42), lerp3(e1, g1, 0.42)
+        pole(lid, BAMBOO_GREEN, (c0[0], c0[1], c0[2] + 0.16), (c1[0], c1[1], c1[2] + 0.16), 0.035, sides=4, caps=True)
+        # the ridge's cap: a short layer of thatch folded over the top
+        cap = 0.32
+        thatch(lid, (-rh - 0.2, y0 + s * cap, ridge_z - cap * slope + 0.12), (rh + 0.2, y0 + s * cap, ridge_z - cap * slope + 0.12),
+               (-rh - 0.2, y0, ridge_z + 0.12), (rh + 0.2, y0, ridge_z + 0.12), mix(edge, base, 0.45), tint(edge, 0.85),
+               strips=1, teeth=5, lift=0.03, tooth=0.07, rng=rng)
+        # the short slope at this end of the house
+        a0, a1 = (s * hx, y0 - hy, eave_z), (s * hx, y0 + hy, eave_z)
+        b0, b1 = (s * rh, y0 - gy, gz), (s * rh, y0 + gy, gz)
+        thatch(lid, a0, a1, b0, b1, base, edge, lower, teeth[1], rng=rng)
+        four = [a0, a1, b1, b0]
+        lid.poly(THATCH_UNDER, under(four), [[0, 1, 2, 3]])
+        cam.sheet(four)
+        d0, d1 = lerp3(a0, b0, 0.42), lerp3(a1, b1, 0.42)
+        pole(lid, BAMBOO_GREEN, (d0[0], d0[1], d0[2] + 0.16), (d1[0], d1[1], d1[2] + 0.16), 0.035, sides=4, caps=True)
+        # the vent under this end of the ridge: woven, with slats across it
+        tip = (s * rh, y0, ridge_z)
+        lid.poly(mix(edge, base, 0.25), [b0, b1, tip], [[0, 1, 2]], jitter=0.04)
+        for f in (0.35, 0.68):
+            lid.poly(DARK_INSIDE, [(s * (rh + 0.01), y0 - gy * (1 - f), gz + gablet * f - 0.03), (s * (rh + 0.01), y0 + gy * (1 - f), gz + gablet * f - 0.03),
+                                   (s * (rh + 0.01), y0 + gy * (1 - f) * 0.9, gz + gablet * f + 0.03),
+                                   (s * (rh + 0.01), y0 - gy * (1 - f) * 0.9, gz + gablet * f + 0.03)], [[0, 1, 2, 3]])
+        cam.sheet([b0, b1, tip])
+        for t in (-1, 1):  # bamboo down the two hips at this end
+            pole(lid, BAMBOO_B, (s * hx, y0 + t * hy, eave_z + 0.1), (s * rh, y0 + t * gy, gz + 0.1), 0.05, sides=4, caps=True)
+    pole(lid, BAMBOO_B, (-rh - 0.34, y0, ridge_z + 0.2), (rh + 0.34, y0, ridge_z + 0.2), 0.06, sides=6, caps=True)
+    return rh
+
+
+def bamboo_stairs(h, cx, width, top, foot, steps, rail=0.85):
+    """Bamboo stairs (hagdan) from `top` (y, z) down to `foot` (y, z), `width` wide round
+    x = cx: two thick poles with a pair of bamboo lengths for each step, a handrail on each
+    side, and the slope the child walks up (it runs on under the ground, so it meets the
+    ground on a slope too)."""
+    p = h.shell
+    (yt, zt), (yf, zf) = top, foot
+    slope = (zt - zf) / abs(yt - yf)
+    sign = 1 if yt > yf else -1
+    deep_y, deep_z = yf - sign * 0.7 / slope, zf - 0.7
+    for s in (-1, 1):
+        x = cx + s * (width / 2 - 0.05)
+        pole(p, shade_z(tint(BAMBOO_B, 0.7), BAMBOO_B, zf, zt), (x, yt + sign * 0.05, zt + 0.02), (x, deep_y, deep_z + 0.02), 0.075, sides=6)
+        pole(p, BAMBOO_B, (x, yt, zt), (x, yt, zt + rail + 0.06), 0.04, sides=5, caps=True)
+        pole(p, BAMBOO_B, (x, yf, zf - 0.6), (x, yf, zf + rail + 0.06), 0.04, sides=5, caps=True)
+        pole(p, BAMBOO_A, (x, yt, zt + rail), (x, yf, zf + rail), 0.035, sides=4, caps=True)
+    run = abs(yt - yf) / steps
+    for k in range(1, steps):
+        f = k / steps
+        y, z = yt + (yf - yt) * f, zt + (zf - zt) * f
+        for j in (-1, 1):
+            pole(p, BAMBOO_A if (k + j) % 3 else tint(BAMBOO_A, 0.9), (cx - width / 2 - 0.06, y + j * run * 0.22, z + 0.03),
+                 (cx + width / 2 + 0.06, y + j * run * 0.22, z + 0.03), 0.05, sides=4, caps=True)
+    h.solid.ramp((cx - width / 2, yt, zt), (cx + width / 2, yt, zt), (cx + width / 2, deep_y, deep_z),
+                 (cx - width / 2, deep_y, deep_z))
+
+
+def floor_slats(p, x0, x1, y0, y1, z, count, shades, along="x"):
+    """A deck of split-bamboo slats (sahig), in two shades."""
+    for i in range(count):
+        if along == "x":
+            a, b = y0 + (y1 - y0) * i / count, y0 + (y1 - y0) * (i + 1) / count - 0.02
+            pts = [(x0, a, z), (x1, a, z), (x1, b, z), (x0, b, z)]
+        else:
+            a, b = x0 + (x1 - x0) * i / count, x0 + (x1 - x0) * (i + 1) / count - 0.02
+            pts = [(a, y0, z), (b, y0, z), (b, y1, z), (a, y1, z)]
+        p.poly(shades[i % len(shades)], pts, [[0, 1, 2, 3]], kind="two", jitter=0.06)
+
+
+def woven_mat(p, x0, x1, y0, y1, z, cols, rows, shades):
+    """A banig (woven sleeping mat) or a doormat lying on the floor."""
+    for i in range(cols):
+        for j in range(rows):
+            xa, xb = x0 + (x1 - x0) * i / cols, x0 + (x1 - x0) * (i + 1) / cols
+            ya, yb = y0 + (y1 - y0) * j / rows, y0 + (y1 - y0) * (j + 1) / rows
+            p.poly(shades[(i + j) % len(shades)], [(xa, ya, z), (xb, ya, z), (xb, yb, z), (xa, yb, z)], [[0, 1, 2, 3]],
+                   kind="two", jitter=0.05)
+
+
+def low_table(h, x, y, z, w, d, height, colour=None, solid=True):
+    """A table (a dulang when it is low): a top on four legs. With `solid` the child cannot
+    walk through it (and can jump up onto it)."""
+    p = h.shell
+    colour = colour or WOOD
+    p.box(colour, (w, d, 0.05), loc=(x, y, z + height - 0.025), jitter=0.05)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p.box(tint(colour, 0.7), (0.06, 0.06, height - 0.05), loc=(x + sx * (w / 2 - 0.07), y + sy * (d / 2 - 0.07),
+                                                                  z + (height - 0.05) / 2))
+    if solid:
+        h.solid.box(x - w / 2, x + w / 2, y - d / 2, y + d / 2, z, z + height)
+
+
+def star_shape(p, c, r, colour, out):
+    """A five-pointed star standing on a chest front that faces `out` (x, y)."""
+    ox, oy = out
+    tx, ty = -oy, ox
+    pts = []
+    for k in range(10):
+        a = math.pi / 2 + k * math.pi / 5
+        rr = r if k % 2 == 0 else r * 0.42
+        pts.append((c[0] + tx * rr * math.cos(a) + ox * 0.012, c[1] + ty * rr * math.cos(a) + oy * 0.012, c[2] + rr * math.sin(a)))
+    centre = (c[0] + ox * 0.012, c[1] + oy * 0.012, c[2])
+    for k in range(10):
+        p.poly(colour, [centre, pts[k], pts[(k + 1) % 10]], [[0, 1, 2]], kind="two")
+
+
+def dapugan(h, x0, x1, y0, y1, z, pot=True):
+    """The kitchen's hearth: a bamboo-framed box of earth and ash (dapugan) with the clay
+    stove (kalan) on it, the rice pot (palayok), firewood pushed in and a glow of embers."""
+    p = h.shell
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    p.box((0.5, 0.42, 0.33), (x1 - x0, y1 - y0, 0.42), loc=(cx, cy, z + 0.21), jitter=0.04)
+    for y in (y0, y1):
+        p.box(tint(BAMBOO_B, 0.75), (x1 - x0 + 0.06, 0.06, 0.46), loc=(cx, y, z + 0.23))
+    for x in (x0, x1):
+        p.box(tint(BAMBOO_B, 0.75), (0.06, y1 - y0, 0.46), loc=(x, cy, z + 0.23))
+    p.cone(shade_z(CLAY_DARK, CLAY, z + 0.42, z + 0.6), 7, 0.2, 0.16, 0.16, loc=(cx, cy + 0.03, z + 0.5))
+    if pot:
+        p.sphere((0.2, 0.17, 0.16), 0.16, u=8, v=5, loc=(cx, cy + 0.03, z + 0.7), scale=(1, 1, 0.85))
+        p.cone((0.26, 0.22, 0.2), 8, 0.12, 0.1, 0.03, loc=(cx, cy + 0.03, z + 0.83))
+    for k in range(3):
+        pole(p, tint(WOOD, 0.9), (cx + 0.06 * (k - 1), cy - 0.03, z + 0.46), (cx + 0.14 * (k - 1), y0 - 0.02, z + 0.48), 0.028, caps=True)
+    bead(p, (1.0, 0.5, 0.15), 0.045, (cx, cy - 0.15, z + 0.47))
+    h.solid.box(x0 - 0.05, x1 + 0.05, y0 - 0.05, y1 + 0.05, z, z + 0.9)
+
+
+def wall_shelf(p, a, b, out, u, v, length, things):
+    """A bamboo shelf on the inside of a wall (a paminggalan's open shelf) with jars and
+    cups on it. `u`: its middle along the wall; `things`: their colours."""
+    at, turn = wall_frame(a, b, out)
+    p.box(tint(BAMBOO_B, 0.9), (length, 0.24, 0.04), loc=at(u, v, -0.14), rot=(0, 0, turn))
+    for s in (-1, 1):
+        pole(p, tint(BAMBOO_B, 0.75), at(u + s * (length / 2 - 0.06), v, -0.24), at(u + s * (length / 2 - 0.06), v - 0.22, -0.02), 0.018)
+    for k, c in enumerate(things):
+        uu = u - length / 2 + 0.16 + k * (length - 0.32) / max(len(things) - 1, 1)
+        q = at(uu, v + 0.02 + (0.07 + 0.02 * (k % 2)), -0.14)
+        p.cone(c, 6, 0.065, 0.08, 0.14 + 0.04 * (k % 2), loc=q)
+
+
+def banggera(p, a, b, out, o):
+    """The banggera: a rack of bamboo slats outside the kitchen window where the washed
+    dishes dry: plates on their edges, cups upside down, a pot and the water dipper."""
+    at, turn = wall_frame(a, b, out)
+    u0, u1, v0, _v1 = o
+    v = v0 - 0.06
+    for u in (u0 + 0.06, u1 - 0.06):                      # two brackets and their props
+        pole(p, BAMBOO_B, at(u, v, 0.0), at(u, v, 0.62), 0.03, caps=True)
+        pole(p, tint(BAMBOO_B, 0.8), at(u, v - 0.4, 0.02), at(u, v - 0.02, 0.55), 0.022)
+    for k in range(6):                                    # the slats
+        w = 0.08 + k * 0.1
+        p.poly(BAMBOO_A if k % 2 else tint(BAMBOO_A, 0.88), [at(u0 - 0.08, v + 0.045, w), at(u1 + 0.08, v + 0.045, w),
+                                                            at(u1 + 0.08, v + 0.045, w + 0.06), at(u0 - 0.08, v + 0.045, w + 0.06)], [[0, 1, 2, 3]],
+               jitter=0.05)
+    top = v + 0.06
+    tx, ty = math.cos(turn), math.sin(turn)
+    for k in range(3):                                    # plates on their edges, leaning on a rail
+        c = at(u0 + 0.2 + k * 0.1, top + 0.1, 0.5)
+        ring = [(c[0] + out[0] * 0.1 * math.cos(a) + tx * 0.025 * math.sin(a),
+                 c[1] + out[1] * 0.1 * math.cos(a) + ty * 0.025 * math.sin(a), c[2] + 0.1 * math.sin(a)) for a in
+                (i * math.pi / 4 for i in range(8))]
+        p.poly((0.93, 0.92, 0.88) if k % 2 else (0.86, 0.87, 0.9), ring, [list(range(8))])
+    pole(p, BAMBOO_B, at(u0 + 0.1, top + 0.14, 0.58), at(u0 + 0.5, top + 0.14, 0.58), 0.012)
+    for k in range(2):                                    # cups upside down
+        p.cone((0.62, 0.4, 0.24), 6, 0.045, 0.035, 0.07, loc=at(u1 - 0.42 + k * 0.13, top + 0.035, 0.22))
+    p.sphere((0.22, 0.19, 0.17), 0.12, u=8, v=4, loc=at(u1 - 0.2, top + 0.09, 0.42), scale=(1, 1, 0.8))  # a pot
+    p.cone(lambda co, n: DARK_INSIDE if n.z > 0.9 else (0.45, 0.3, 0.18), 6, 0.05, 0.065, 0.08, loc=at((u0 + u1) / 2, top + 0.04, 0.15))
+
+
+def batalan(h, x0, x1, y0, y1, z, rail_sides, rng):
+    """The batalan: an open platform of bamboo slats beside the kitchen, lower than the
+    floor, where the family washes: the big water jars (tapayan, banga), the dipper (tabo),
+    a wash basin on a stand and a cloth hung over the rail. `rail_sides`: which of its
+    edges ("x0", "x1", "y0", "y1") have a rail. Nobody walks on it."""
+    p = h.shell
+    count = max(4, round((x1 - x0) / 0.2))
+    floor_slats(p, x0, x1, y0, y1, z, count, (BAMBOO_A, tint(BAMBOO_B, 0.95)), along="y")
+    p.box(tint(BAMBOO_B, 0.7), (x1 - x0, 0.08, 0.08), loc=((x0 + x1) / 2, y0 + 0.05, z - 0.05))
+    p.box(tint(BAMBOO_B, 0.7), (x1 - x0, 0.08, 0.08), loc=((x0 + x1) / 2, y1 - 0.05, z - 0.05))
+    post = shade_z(WOOD_WET, tint(BAMBOO_B, 0.8), 0.0, 0.8)
+    for x in (x0 + 0.06, x1 - 0.06):
+        for y in (y0 + 0.06, y1 - 0.06):
+            pole(p, post, (x, y, -0.8), (x, y, z + 0.82), 0.05, sides=5, caps=True)
+    edges = {"x0": ((x0 + 0.06, y0 + 0.06), (x0 + 0.06, y1 - 0.06)), "x1": ((x1 - 0.06, y0 + 0.06), (x1 - 0.06, y1 - 0.06)),
+             "y0": ((x0 + 0.06, y0 + 0.06), (x1 - 0.06, y0 + 0.06)), "y1": ((x0 + 0.06, y1 - 0.06), (x1 - 0.06, y1 - 0.06))}
+    for side in rail_sides:
+        a, b = edges[side]
+        pole(p, BAMBOO_A, (a[0], a[1], z + 0.78), (b[0], b[1], z + 0.78), 0.032, caps=True)
+        pole(p, BAMBOO_B, (a[0], a[1], z + 0.4), (b[0], b[1], z + 0.4), 0.026)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    jar(p, x0 + 0.42, cy + 0.15, z + 0.01, 1.15)                       # the tapayan
+    p.cone(lambda co, n: tint(BAMBOO_B, 0.6) if n.z > 0.9 else tint(BAMBOO_A, 0.85), 8, 0.2, 0.2, 0.03, loc=(x0 + 0.42, cy + 0.15, z + 0.68))
+    jar(p, x0 + 0.95, cy - 0.3, z + 0.01, 0.7)                         # a banga
+    p.cone(lambda co, n: DARK_INSIDE if n.z > 0.9 else (0.45, 0.3, 0.18), 6, 0.06, 0.075, 0.09, loc=(x0 + 0.9, cy + 0.42, z + 0.05))  # the tabo
+    p.cone(lambda co, n: tint(WATER, 0.9) if n.z > 0.9 else (0.62, 0.6, 0.56), 8, 0.2, 0.27, 0.12, loc=(x1 - 0.42, cy, z + 0.45))    # a basin
+    for (dx, dy) in ((-0.16, -0.16), (0.16, -0.16), (0.0, 0.2)):
+        pole(p, BAMBOO_B, (x1 - 0.42 + dx, cy + dy, z), (x1 - 0.42 + dx * 0.4, cy + dy * 0.4, z + 0.4), 0.02)
+    if rail_sides:
+        a, b = edges[rail_sides[0]]
+        m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        d = (b[0] - a[0], b[1] - a[1])
+        ln = math.hypot(d[0], d[1])
+        d = (d[0] / ln, d[1] / ln)
+        nrm = (-d[1], d[0])
+        for s, c in ((-1, STRIPES[1]), (1, STRIPES[0])):                 # cloths over the rail
+            q = (m[0] + d[0] * s * 0.3, m[1] + d[1] * s * 0.3)
+            p.poly(c, [(q[0] - d[0] * 0.16, q[1] - d[1] * 0.16, z + 0.8), (q[0] + d[0] * 0.16, q[1] + d[1] * 0.16, z + 0.8),
+                       (q[0] + d[0] * 0.16 + nrm[0] * 0.04, q[1] + d[1] * 0.16 + nrm[1] * 0.04, z + 0.42),
+                       (q[0] - d[0] * 0.16 + nrm[0] * 0.04, q[1] - d[1] * 0.16 + nrm[1] * 0.04, z + 0.42)], [[0, 1, 2, 3]], jitter=0.04)
+    h.solid.box(x0, x1, y0, y1, z - 0.3, z + 1.7)
+
+
+def lusong(p, x, y):
+    """The wooden rice mortar (lusong) with its pestle (halo) standing in it."""
+    p.cone(lambda co, n: DARK_INSIDE if n.z > 0.9 else mix(WOOD_DARK, WOOD, co.z / 0.4), 7, 0.17, 0.24, 0.46, loc=(x, y, 0.23))
+    pole(p, WOOD, (x, y, 0.32), (x + 0.2, y - 0.2, 1.1), 0.04, sides=5, caps=True)
+
+
+def hen_basket(p, x, y, colour):
+    """A hen under her woven basket (salakab) in the silong."""
+    weave = shade_z(tint(BAMBOO_B, 0.7), BAMBOO_A, 0.0, 0.45)
+    ring = lambda r, z, a: (x + r * math.cos(a), y + r * math.sin(a), z)
+    for k in range(6):  # six ribs and two hoops, in flat strips
+        a = k * math.pi / 3
+        p.poly(weave, [ring(0.36, 0.0, a - 0.05), ring(0.36, 0.0, a + 0.05), ring(0.08, 0.46, a + 0.1), ring(0.08, 0.46, a - 0.1)], [[0, 1, 2, 3]])
+        a1 = (k + 1) * math.pi / 3
+        for (r, z) in ((0.33, 0.06), (0.21, 0.26)):
+            p.poly(weave, [ring(r, z, a), ring(r, z, a1), ring(r - 0.012, z + 0.04, a1), ring(r - 0.012, z + 0.04, a)], [[0, 1, 2, 3]])
+    hen(p, x, y, 0.6, colour, s=0.9)
+
+
+def kubo(h, rng, W, Y0, Y1, F, style, shades, door, windows, thatch_colours, stairs_at, landing=0.5, lip=0.3, wall_h=2.3,
+         overhang=0.75, pitch=1.05, gablet=0.6, strips=5, balkon=False, frame=None, shutter=None):
+    """What every bahay kubo here shares: the posts and their stones, the slat floor on its
+    girders, four woven walls with a door and tukod windows, the split bamboo that frames
+    them, the four-sided thatch roof, the bamboo stairs and, when `balkon`, a railed porch
+    in front of the door; and the unseen shapes the child stands on and bumps into.
+    W: half the room's width; Y0, Y1: the front and back walls; F: the floor's height.
+    door: (x0, x1). windows: {"front" | "back": [(middle x, width)], "left" | "right":
+    [(middle y, width)]}. stairs_at: (middle x, width, run). Returns what the house's own
+    parts need: the walls, their openings and the heights."""
+    p, lid = h.shell, h.lid
+    TOP = F + wall_h
+    x0, x1 = -W - lip, W + lip
+    yf, yb = Y0 - landing, Y1 + lip
+    frame = frame or tint(BAMBOO_B, 0.82)
+    shutter = shutter or (BAMBOO_B, tint(BAMBOO_B, 0.84))
+    stone = lambda co, n: mix(mix(ROCK_LOW, ROCK_HIGH, co.z / 0.2), MOSS, 0.3 if n.z > 0.8 else 0.0)
+    post = shade_z(WOOD_WET, tint(BAMBOO_B, 0.78), 0.0, 0.9)
+    upper = shade_z(tint(BAMBOO_B, 0.78), tint(BAMBOO_B, 0.95), F, TOP)
+    # The posts (haligi): the corner ones run from their stones up to the roof.
+    xs = (-W - 0.03, 0.0, W + 0.03)
+    ys = [Y0 - 0.03, (Y0 + Y1) / 2, Y1 + 0.03] + ([yf + 0.08] if balkon else [])
+    for x in xs:
+        for y in ys:
+            corner = x != 0.0 and y in (ys[0], ys[2])
+            edge_post = x != 0.0 or y != ys[1]
+            if edge_post:
+                p.boulder(stone, 0.26 if corner else 0.22, loc=(x, y, 0.05), scale=(1, 1, 0.6), jitter=0.05)
+            pole(p, post, (x, y, -0.8), (x, y, F - 0.1), 0.1 if corner else 0.085, sides=5)
+            if corner:
+                pole(p, upper, (x, y, F - 0.1), (x, y, TOP + 0.1), 0.09, sides=6)
+    # The floor: girders and joists under a deck of split bamboo.
+    p.box(tint(BAMBOO_B, 0.9), (x1 - x0, yb - yf, 0.14), loc=(0, (yf + yb) / 2, F - 0.07), jitter=0.05)
+    for k in range(4):
+        x = x0 + (x1 - x0) * (k + 0.5) / 4
+        pole(p, tint(BAMBOO_B, 0.7), (x, yf - 0.1, F - 0.2), (x, yb + 0.1, F - 0.2), 0.055, sides=5, caps=True)
+    for y in (yf + 0.12, yb - 0.12):
+        pole(p, tint(BAMBOO_B, 0.62), (x0 - 0.12, y, F - 0.3), (x1 + 0.12, y, F - 0.3), 0.065, sides=5, caps=True)
+    deck = (tint(BAMBOO_A, 0.92), tint(BAMBOO_B, 0.92))
+    floor_slats(p, x0, x1, yf, yb, F + 0.006, max(8, round((yb - yf) / 0.33)), deck)
+    n_ends = max(8, round((x1 - x0) / 0.31))
+    for i in range(n_ends):  # the slats' ends show along the front edge
+        xa, xb = x0 + i * (x1 - x0) / n_ends, x0 + (i + 1) * (x1 - x0) / n_ends - 0.02
+        p.poly(BAMBOO_A if i % 2 else BAMBOO_B, [(xa, yf - 0.006, F - 0.08), (xb, yf - 0.006, F - 0.08), (xb, yf - 0.006, F + 0.006),
+                                                 (xa, yf - 0.006, F + 0.006)], [[0, 1, 2, 3]], jitter=0.06)
+    # The walls. The front one is in the lid.
+    v0, v1 = F + 0.85, F + 1.55
+    walls = {"front": ((-W, Y0), (W, Y0), (0, -1)), "back": ((W, Y1), (-W, Y1), (0, 1)),
+             "left": ((-W, Y1), (-W, Y0), (-1, 0)), "right": ((W, Y0), (W, Y1), (1, 0))}
+    to_u = {"front": lambda c: c + W, "back": lambda c: W - c, "left": lambda c: Y1 - c, "right": lambda c: c - Y0}
+    door_o = (door[0] + W, door[1] + W, F, F + 1.95)
+    openings = {}
+    for name in walls:
+        openings[name] = [(to_u[name](c) - w / 2, to_u[name](c) + w / 2, v0, v1) for (c, w) in windows.get(name, [])]
+    for index, name in enumerate(("front", "back", "left", "right")):
+        a, b, out = walls[name]
+        part = lid if name == "front" else p
+        holes = openings[name] + ([door_o] if name == "front" else [])
+        wall(part, a, b, F, TOP, out, style, shades[index % len(shades)], holes, rng=rng)
+        wall_battens(part, a, b, F, TOP, out, holes, frame, rows=(F + 0.08, v0 - 0.12, v1 + 0.18))
+        for o in openings[name]:
+            opening_frame(part, a, b, out, o, frame)
+            tukod(part, a, b, out, o, shutter)
+    opening_frame(lid, *walls["front"], door_o, frame, sill=False, jambs=False)
+    opening_frame(p, *walls["front"], door_o, frame, sill=False, head=False)
+    p.box(tint(BAMBOO_B, 0.7), (door[1] - door[0] + 0.16, 0.24, 0.05), loc=((door[0] + door[1]) / 2, Y0, F + 0.02))
+    door_leaf(p, (door[0], Y0 + 0.07), door[1] - door[0] - 0.05, F + 0.04, F + 1.9, (0, 1), math.radians(170), shutter, flip=-1)
+    # The wall plates the roof sits on, and the roof.
+    lid.box(tint(BAMBOO_B, 0.7), (2 * W + 0.2, 0.11, 0.11), loc=(0, Y0 - 0.02, TOP + 0.03))
+    p.box(tint(BAMBOO_B, 0.7), (2 * W + 0.2, 0.11, 0.11), loc=(0, Y1 + 0.02, TOP + 0.03))
+    for x in (-W - 0.02, W + 0.02):
+        p.box(tint(BAMBOO_B, 0.7), (0.11, Y1 - Y0, 0.11), loc=(x, (Y0 + Y1) / 2, TOP + 0.03))
+    yc, hy, hx = (Y0 + Y1) / 2, (Y1 - Y0) / 2 + overhang, W + overhang
+    eave = TOP + 0.05 - overhang * pitch
+    ridge = eave + hy * pitch
+    hip_roof(h, hx, hy, eave, ridge, gablet, thatch_colours[0], thatch_colours[1], rng, strips=strips,
+             teeth=(max(9, round(hx * 4.4)), max(7, round(hy * 4.2))), y0=yc)
+    # The stairs, and the porch's rail.
+    cx, sw, run = stairs_at
+    bamboo_stairs(h, cx, sw, (yf, F), (yf - run, 0.0), max(5, round(F / 0.2)))
+    RZ = F + 0.9
+    if balkon:
+        E = 0.07
+        for (xa, xb) in ((x0 + E, cx - sw / 2 - 0.05), (cx + sw / 2 + 0.05, x1 - E)):
+            pole(p, BAMBOO_A, (xa, yf + E, RZ), (xb, yf + E, RZ), 0.04, caps=True)
+            pole(p, BAMBOO_B, (xa, yf + E, F + 0.45), (xb, yf + E, F + 0.45), 0.03)
+            pole(p, BAMBOO_B, ((xa + xb) / 2, yf + E, F), ((xa + xb) / 2, yf + E, RZ), 0.03)
+        for x in (x0 + E, x1 - E):
+            pole(p, BAMBOO_B, (x, yf + E, F), (x, yf + E, RZ + 0.05), 0.045, sides=5, caps=True)
+            pole(p, BAMBOO_A, (x, yf + E, RZ), (x, Y0 - 0.06, RZ), 0.04)
+            pole(p, BAMBOO_B, (x, yf + E, F + 0.45), (x, Y0 - 0.06, F + 0.45), 0.03)
+    # What the child stands on and bumps into.
+    T = 0.3
+    gap = ((door[0] + door[1]) / 2 - 0.4, (door[0] + door[1]) / 2 + 0.4)  # a forgiving doorway: a child need not aim
+    s = h.solid
+    s.box(x0, x1, yf, yb, F - 0.3, F)
+    s.box(x0, -W + T, Y0 - T, yb, F, TOP + 0.6)
+    s.box(W - T, x1, Y0 - T, yb, F, TOP + 0.6)
+    s.box(x0, x1, Y1 - T, yb, F, TOP + 0.6)
+    s.box(x0, gap[0], Y0 - T, Y0 + T, F, TOP + 0.6)
+    s.box(gap[1], x1, Y0 - T, Y0 + T, F, TOP + 0.6)
+    if balkon:
+        s.box(x0, cx - sw / 2, yf, yf + 0.22, F, RZ + 0.1)
+        s.box(cx + sw / 2, x1, yf, yf + 0.22, F, RZ + 0.1)
+        s.box(x0, x0 + 0.22, yf, Y0, F, RZ + 0.1)
+        s.box(x1 - 0.22, x1, yf, Y0, F, RZ + 0.1)
     else:
-        sx = -1 if facing == "left" else 1
-        p.box(WOOD_DARK, (0.06, width, 0.5), loc=(x, y, z))
-        p.box(WOOD, (0.1, width + 0.14, 0.07), loc=(x + sx * 0.03, y, z - 0.29))
-        if propped:
-            p.box(colour, (0.06, width + 0.06, 0.55), loc=(x + sx * 0.24, y, z + 0.42), rot=(0, -sx * 1.0, 0), jitter=0.04)
-            p.rod(BAMBOO_B, (x + sx * 0.03, y, z - 0.25), (x + sx * 0.45, y, z + 0.2), 0.02)
+        s.box(x0, cx - sw / 2, yf, Y0, F, TOP + 0.6)
+        s.box(cx + sw / 2, x1, yf, Y0, F, TOP + 0.6)
+    h.room.box(-W, W, Y0, Y1, F - 0.4, F + 3.2)
+    return {"walls": walls, "openings": openings, "top": TOP, "eave": eave, "ridge": ridge, "x0": x0, "x1": x1, "yf": yf, "yb": yb,
+            "rail": RZ}
+
+
+def fish_shape(p, c, length, colour, toward, tail=1, hang=False, flat=False):
+    """A small flat fish (a drying daing, a wooden sign) facing along X at point c."""
+    x, y, z = c
+    l = length
+    if hang:  # head down on a line
+        pts = [(x, y, z), (x + l * 0.2, y, z - l * 0.35), (x, y, z - l * 0.85), (x - l * 0.2, y, z - l * 0.35)]
+        tailp = [(x, y, z - l * 0.05), (x + l * 0.16, y, z + l * 0.15), (x - l * 0.16, y, z + l * 0.15)]
+    else:
+        pts = [(x - l * 0.5, y, z), (x - l * 0.1, y, z + l * 0.24), (x + l * 0.32, y, z), (x - l * 0.1, y, z - l * 0.24)]
+        tailp = [(x + l * 0.26, y, z), (x + l * 0.5, y, z + l * 0.2), (x + l * 0.5, y, z - l * 0.2)]
+        if tail < 0:
+            pts = [(2 * x - q[0], q[1], q[2]) for q in pts]
+            tailp = [(2 * x - q[0], q[1], q[2]) for q in tailp]
+    if flat:  # lying on its side (in a basket): the same outline in the ground plane
+        pts = [(q[0], y + (q[2] - z), z) for q in pts]
+        tailp = [(q[0], y + (q[2] - z), z) for q in tailp]
+    face(p, colour, pts, toward, kind="two")
+    face(p, tint(colour, 0.85), tailp, toward, kind="two")
+
+
+def net_lattice(p, a, b, c, d, colour, lines=8, width=0.022, toward=(1, 0, 0), slant=0.45):
+    """A fishing net hung flat between four corners (a-b the top, d-c the bottom): two sets
+    of slanting cords that cross each other, so the net is seen through, not a solid sheet."""
+    a, b, c, d = Vector(a), Vector(b), Vector(c), Vector(d)
+
+    def at(u, v):
+        return a.lerp(b, u).lerp(d.lerp(c, u), v)
+
+    for slant in (slant, -slant):
+        for k in range(-lines, 2 * lines + 1):
+            c0 = k / lines                    # the cord is u = c0 + slant * v
+            va, vb = (0.0 - c0) / slant, (1.0 - c0) / slant
+            lo, hi = max(0.0, min(va, vb)), min(1.0, max(va, vb))
+            if hi - lo < 0.08:
+                continue
+            p0, p1 = at(c0 + slant * lo, lo), at(c0 + slant * hi, hi)
+            side = (p1 - p0).cross(Vector(toward))
+            if side.length < 1e-5:
+                continue
+            side = side.normalized() * width / 2
+            face(p, colour, [p0 - side, p0 + side, p1 + side, p1 - side], toward, kind="two", jitter=0.1)
+
+
+def paddle(p, foot, top, colour=None):
+    """A paddle leaning from `foot` to `top`, its blade at the top."""
+    colour = colour or WOOD
+    a, b = Vector(foot), Vector(top)
+    d = (b - a).normalized()
+    pole(p, colour, a, b, 0.02, caps=True)
+    side = d.cross(Vector((0, 0, 1)))
+    side = (side.normalized() if side.length > 1e-4 else Vector((1, 0, 0))) * 0.085
+    m0, m1 = a.lerp(b, 0.62), a.lerp(b, 0.92)
+    out = side.cross(d)
+    face(p, tint(colour, 1.1), [m0, m1 + side, b + d * 0.05, m1 - side], out, kind="two")
+
+
+
+
+HUT_W, HUT_D, HUT_FLOOR = 2.2, 1.9, 1.2     # half the room's width and depth, the floor's height
+HUT_DOOR = (0.05, 1.15)
+HUT_STAIRS = (0.6, 1.3, 1.5)                # middle x, width, run
 
 
 def build_hut():
-    """Isla Tahanan: the family's bahay kubo. Woven sawali walls, a steep layered nipa gable
-    roof, a window propped open with a tukod, a bamboo ladder to the door, and clay jars
-    (banga) in the silong under the floor."""
-    p = Part("Hut", seed=5)
-    for x in (-1.15, 0.0, 1.15):
-        for y in (-1.1, 1.1):
-            p.ico(ROCK_LOW, 0.2, loc=(x, y, 0.05), scale=(1, 1, 0.6))
-            p.cone(shade_z(WOOD_WET, WOOD_DARK, 0.0, 0.6), 6, 0.09, 0.09, 1.2, loc=(x, y, 0.6))
-    p.box(WOOD, (2.9, 2.7, 0.16), loc=(0, 0, 1.2), jitter=0.05)
-    for y in (-1.35, 1.35):
-        p.box(WOOD_DARK, (2.95, 0.08, 0.12), loc=(0, y, 1.13))
-    woven_wall(p, (-1.2, -1.15), (1.2, -1.15), 1.28, 2.6, 8, 4, BAMBOO_A, BAMBOO_GREEN)
-    woven_wall(p, (-1.2, 1.15), (1.2, 1.15), 1.28, 2.6, 8, 4, BAMBOO_B, BAMBOO_A)
-    woven_wall(p, (-1.2, -1.15), (-1.2, 1.15), 1.28, 2.6, 7, 4, BAMBOO_B, BAMBOO_A)
-    woven_wall(p, (1.2, -1.15), (1.2, 1.15), 1.28, 2.6, 7, 4, BAMBOO_A, BAMBOO_GREEN)
-    for x in (-1.22, 1.22):
-        for y in (-1.17, 1.17):
-            p.box(WOOD_DARK, (0.14, 0.14, 1.45), loc=(x, y, 1.95), jitter=0.04)
-    for y in (-1.2, 1.2):
-        p.box(WOOD_DARK, (2.6, 0.08, 0.1), loc=(0, y, 2.62))
-    gable_end(p, -1.2, 1.15, 2.6, 3.9, BAMBOO_B)
-    gable_end(p, 1.2, 1.15, 2.6, 3.9, BAMBOO_A)
-    gable_roof(p, 3.46, 1.75, 2.66, 4.05, NIPA_A, NIPA_EDGE, strips=5)
-    # Door with a frame, a propped window beside it and one on the side.
-    p.box(WOOD_DARK, (0.72, 0.06, 1.12), loc=(0.35, -1.2, 1.86))
-    p.box(WOOD, (0.86, 0.09, 0.08), loc=(0.35, -1.22, 2.45))
-    for x in (-0.03, 0.73):
-        p.box(WOOD, (0.07, 0.09, 1.15), loc=(x, -1.22, 1.86))
-    shutter_window(p, -0.65, -1.2, 2.05, 0.6, "front", BAMBOO_B)
-    shutter_window(p, -1.2, 0.2, 2.05, 0.7, "left", BAMBOO_B)
-    ladder(p, (0.35, -2.05, 0.0), (0.35, -1.42, 1.18), BAMBOO_A)
-    # Banga and a little bench in the silong.
-    jar(p, -0.6, 0.4, 0.0, 1.0)
-    jar(p, -0.15, 0.7, 0.0, 0.75)
-    p.box(WOOD, (0.9, 0.3, 0.07), loc=(0.6, 0.6, 0.42))
-    for x in (0.25, 0.95):
-        p.box(WOOD_DARK, (0.07, 0.25, 0.4), loc=(x, 0.6, 0.2))
-    p.grade()
-    p.finish()
+    """Isla Tahanan (and Isla Kabibe): the family's bahay kubo. Sawali walls framed with
+    split bamboo, a steep nipa roof, tukod windows, bamboo stairs to the door; at the back
+    the batalan with its water jars, at the kitchen window the banggera; in the silong the
+    rice mortar, firewood, a jar and a hen under her basket. Inside: the banig and pillows,
+    a low table (dulang) set for a meal, the hearth (dapugan) with the rice pot, a shelf, a
+    bench, the big water jar and the baul (chest) that opens Isla Ko."""
+    h = House("Hut", seed=5)
+    p, lid = h.shell, h.lid
+    rng = random.Random(6)
+    W, D, F = HUT_W, HUT_D, HUT_FLOOR
+    weave_a = (BAMBOO_A, tint(BAMBOO_GREEN, 0.84))
+    weave_b = (tint(BAMBOO_A, 0.96), tint(BAMBOO_B, 0.86))
+    k = kubo(h, rng, W, -D, D, F, "sawali", (weave_a, weave_b, weave_b, weave_a), HUT_DOOR,
+             {"front": [(-1.2, 0.9)], "back": [(-0.7, 1.1)], "left": [(0.3, 1.0)], "right": [(0.95, 0.9)]},
+             (NIPA_A, NIPA_EDGE), HUT_STAIRS)
+    walls, openings = k["walls"], k["openings"]
+    banggera(p, *walls["right"], openings["right"][0])
+    batalan(h, 0.2, 2.5, k["yb"], k["yb"] + 1.35, F - 0.28, ("y1", "x1"), rng)
+    # A winnowing tray (bilao) and a string of garlic hang on the front wall.
+    lid.cone(STRAW_DARK, 8, 0.26, 0.26, 0.03, loc=(1.72, -D - 0.08, F + 1.2), rot=(math.pi / 2, 0, 0))
+    lid.cone(STRAW, 8, 0.2, 0.2, 0.03, loc=(1.72, -D - 0.1, F + 1.2), rot=(math.pi / 2, 0, 0))
+    for i in range(4):
+        bead(lid, (0.95, 0.93, 0.86), 0.05, (-0.38, -D - 0.09, F + 1.75 - 0.11 * i), scale=(1, 1, 1.2))
+    hut_inside(h, k, rng)
+    # In the silong: the mortar and pestle, firewood, a jar, a bench, a hen under her basket.
+    lusong(p, -1.4, -1.3)
+    firewood(p, -1.5, 0.5, length=0.7, along="y")
+    jar(p, 1.45, 1.2, 0.0, 0.85)
+    p.box(WOOD, (1.0, 0.32, 0.07), loc=(1.2, -0.6, 0.42))
+    for x in (0.8, 1.6):
+        p.box(WOOD_DARK, (0.07, 0.27, 0.4), loc=(x, -0.6, 0.2))
+    hen_basket(p, -0.3, 0.9, HEN_COLOURS[1])
+    h.finish()
+
+
+def hut_inside(h, k, rng):
+    """The room of the family's bahay kubo."""
+    p = h.shell
+    W, D, F = HUT_W, HUT_D, HUT_FLOOR
+    walls = k["walls"]
+    # The banig with two pillows and a folded blanket, in the back-left corner.
+    woven_mat(p, -2.0, -0.45, 0.45, 1.72, F + 0.014, 5, 4, ((0.86, 0.74, 0.44), (0.72, 0.56, 0.3), (0.8, 0.36, 0.28)))
+    for x in (-1.72, -1.12):
+        p.box((0.96, 0.94, 0.88), (0.44, 0.28, 0.1), loc=(x, 1.48, F + 0.07), jitter=0.04)
+    p.box(STRIPES[2], (0.55, 0.38, 0.07), loc=(-0.85, 0.85, F + 0.05), rot=(0, 0, 0.2))
+    p.box(STRIPES[0], (0.55, 0.12, 0.075), loc=(-0.85, 0.85, F + 0.052), rot=(0, 0, 0.2))
+    # The low table (dulang) set for a meal: rice, fish, mangoes, cups, a small lamp.
+    tx, ty = -0.5, -0.45
+    low_table(h, tx, ty, F, 1.0, 0.68, 0.36)
+    top = F + 0.36
+    p.cone(lambda co, n: (0.97, 0.96, 0.92) if n.z > 0.9 else (0.55, 0.36, 0.22), 7, 0.1, 0.14, 0.07, loc=(tx - 0.2, ty + 0.05, top + 0.035))
+    p.cone((0.86, 0.84, 0.8), 7, 0.14, 0.14, 0.015, loc=(tx + 0.15, ty - 0.1, top + 0.008))
+    fish_shape(p, (tx + 0.15, ty - 0.1, top + 0.02), 0.22, (0.72, 0.5, 0.3), (0, 0, 1), flat=True)
+    for (dx, dy) in ((0.3, 0.2), (0.38, 0.12)):
+        bead(p, (0.98, 0.78, 0.2), 0.05, (tx + dx, ty + dy, top + 0.045), scale=(1.2, 0.9, 0.9))
+    for (dx, dy) in ((-0.36, -0.2), (-0.02, 0.22)):
+        p.cone((0.62, 0.4, 0.24), 6, 0.035, 0.045, 0.07, loc=(tx + dx, ty + dy, top + 0.035))
+    p.cone((0.3, 0.32, 0.36), 6, 0.05, 0.03, 0.06, loc=(tx - 0.4, ty + 0.22, top + 0.03))
+    bead(p, (1.0, 0.86, 0.42), 0.035, (tx - 0.4, ty + 0.22, top + 0.1), scale=(1, 1, 1.5))
+    # The kitchen corner: the hearth, and a shelf of jars over it on the back wall.
+    dapugan(h, 1.15, 2.1, 1.1, 1.82, F)
+    wall_shelf(p, *walls["back"], W - 1.55, F + 1.9, 1.0, (CLAY, (0.86, 0.84, 0.8), CLAY_DARK))
+    # The baul (chest) with a gold star: it opens Isla Ko.
+    p.box(tint(WOOD_DARK, 1.15), (0.5, 0.86, 0.42), loc=(1.85, -0.5, F + 0.21), jitter=0.05)
+    p.box(tint(WOOD, 0.95), (0.54, 0.9, 0.1), loc=(1.85, -0.5, F + 0.47), jitter=0.05)
+    for y in (-0.85, -0.15):
+        p.box((0.75, 0.6, 0.25), (0.52, 0.05, 0.44), loc=(1.85, y, F + 0.22))
+    star_shape(p, (1.6, -0.5, F + 0.23), 0.13, (0.99, 0.82, 0.22), (-1, 0))
+    h.solid.box(1.55, W, -1.25, -0.02, F, F + 0.52)
+    # A sack of rice and a basket of mangoes by the door.
+    p.sphere((0.9, 0.86, 0.74), 0.24, u=6, v=4, loc=(1.82, -1.52, F + 0.26), scale=(0.9, 0.9, 1.15), jitter=0.05)
+    weave = shade_z(tint(BAMBOO_B, 0.72), BAMBOO_A, F, F + 0.26)
+    p.cone(lambda co, n: tint(BAMBOO_B, 0.5) if n.z > 0.9 else weave(co, n), 8, 0.17, 0.22, 0.24, loc=(1.38, -1.58, F + 0.12))
+    for i in range(4):
+        a = i * 1.6
+        bead(p, (0.98, 0.76, 0.2) if i % 2 else (0.7, 0.78, 0.25), 0.06, (1.38 + 0.09 * math.cos(a), -1.58 + 0.09 * math.sin(a), F + 0.27),
+             scale=(1.2, 0.9, 0.9))
+    h.solid.box(1.15, W, -D, -1.25, F, F + 0.55)
+    # The big water jar (tapayan) with its dipper, and a bench under the side window with
+    # folded clothes and a toy boat.
+    jar(p, -1.82, -1.52, F, 0.9)
+    p.cone(lambda co, n: DARK_INSIDE if n.z > 0.9 else (0.42, 0.3, 0.2), 6, 0.06, 0.075, 0.08, loc=(-1.82, -1.52, F + 0.62))
+    p.box(tint(BAMBOO_B, 0.95), (0.36, 1.3, 0.05), loc=(-1.95, -0.4, F + 0.4), jitter=0.05)
+    for y in (-0.95, 0.15):
+        p.box(tint(BAMBOO_B, 0.7), (0.32, 0.06, 0.38), loc=(-1.95, y, F + 0.19))
+    for i, c in enumerate((STRIPES[0], STRIPES[1], STRIPES[2])):
+        p.box(c, (0.26, 0.3, 0.045), loc=(-1.95, -0.05, F + 0.45 + 0.045 * i), jitter=0.04)
+    p.box((0.62, 0.36, 0.2), (0.12, 0.3, 0.06), loc=(-1.95, -0.7, F + 0.46))
+    pole(p, WOOD_DARK, (-1.95, -0.7, F + 0.48), (-1.95, -0.7, F + 0.72), 0.01, sides=3)
+    p.poly((0.97, 0.95, 0.9), [(-1.95, -0.7, F + 0.72), (-1.95, -0.7, F + 0.52), (-1.95, -0.55, F + 0.52)], [[0, 1, 2]])
+    h.solid.box(-W, -1.7, -D, 0.3, F, F + 0.6)
+    # On the back wall a salakot on its peg; a doormat at the door.
+    p.cone(lambda co, n: mix(STRAW_DARK, STRAW, (D - co.y) / 0.2), 9, 0.3, 0.03, 0.16, loc=(0.35, D - 0.1, F + 1.9),
+           rot=(math.pi / 2, 0, 0), jitter=0.05)
+    woven_mat(p, HUT_DOOR[0] + 0.1, HUT_DOOR[1] - 0.1, -D + 0.12, -D + 0.6, F + 0.014, 3, 2, ((0.78, 0.36, 0.28), (0.86, 0.74, 0.44)))
+
+
+BK_W, BK_Y0, BK_Y1, BK_FLOOR = 2.1, -1.2, 2.2, 1.3   # half the room's width, front and back walls, floor
+BK_DOOR = (-0.55, 0.55)
+BK_STAIRS = (0.0, 1.3, 1.6)
+NIPA_WALL = ((0.4, 0.3, 0.17), (0.66, 0.52, 0.3), (0.58, 0.45, 0.25))  # pawid: the shaded edge, two tones of leaf
 
 
 def build_house_bukal():
-    """Isla Bukal: a fishing family's house by the water. Taller stilts, plank walls with blue
-    shutters, a front veranda with a rail, a nipa gable roof, a batalan (wash platform) on
-    the side with a banga, and a net hung to dry."""
-    p = Part("HouseBukal", seed=61)
+    """Isla Bukal: a fishing family's bahay kubo by the water. Walls of nipa shingles
+    (pawid) held with split bamboo, a steep nipa roof, tukod windows, a railed porch
+    (balkon) at the top of bamboo stairs where fish dry on a line; a batalan with its water
+    jars at one side and a net hung over the rail to dry; paddles, fish traps and crates in
+    the silong. Inside: a bamboo bed (papag), a table and stools, the hearth with a basket
+    of the day's catch, a food shelf, the nets and traps in a corner."""
+    h = House("HouseBukal", seed=61)
+    p, lid = h.shell, h.lid
     rng = random.Random(62)
-    for x in (-1.3, 0.0, 1.3):
-        for y in (-1.9, -1.1, 1.1):
-            p.cone(shade_z(WOOD_WET, WOOD_DARK, 0.0, 0.8), 6, 0.1, 0.1, 1.55, loc=(x, y, 0.77))
-    p.box(WOOD, (2.9, 3.2, 0.16), loc=(0, -0.38, 1.55), jitter=0.05)  # floor and veranda
-    # Plank walls, horizontal, two shades.
-    for k in range(6):
-        z = 1.7 + k * 0.21
-        c = WOOD if k % 2 == 0 else mix(WOOD, BAMBOO_B, 0.5)
-        p.box(c, (2.5, 0.07, 0.2), loc=(0, -1.0, z), jitter=0.04)
-        p.box(c, (2.5, 0.07, 0.2), loc=(0, 1.1, z), jitter=0.04)
-        p.box(c, (0.07, 2.1, 0.2), loc=(-1.25, 0.05, z), jitter=0.04)
-        p.box(c, (0.07, 2.1, 0.2), loc=(1.25, 0.05, z), jitter=0.04)
-    for x in (-1.27, 1.27):
-        for y in (-1.02, 1.12):
-            p.box(WOOD_DARK, (0.13, 0.13, 1.35), loc=(x, y, 2.28))
-    gable_end(p, -1.25, 1.05, 2.95, 4.05, BAMBOO_B)
-    gable_end(p, 1.25, 1.05, 2.95, 4.05, BAMBOO_B)
-    # Roof: ridge along X over the room, reaching out over the veranda in front.
-    gable_roof(p, 3.3, 2.05, 2.75, 4.2, NIPA_B, NIPA_EDGE, strips=4)
-    # Door and blue shutters.
-    p.box(WOOD_DARK, (0.7, 0.06, 1.1), loc=(0.0, -1.04, 2.2))
-    for x in (-0.36, 0.36):
-        p.box(SHUTTER_BLUE, (0.1, 0.08, 1.12), loc=(x, -1.06, 2.2))
-    for x in (-0.85, 0.85):
-        p.box(WOOD_DARK, (0.42, 0.06, 0.42), loc=(x, -1.04, 2.35))
-        for s in (-1, 1):
-            p.box(SHUTTER_BLUE, (0.22, 0.05, 0.46), loc=(x + s * 0.34, -1.09, 2.35), rot=(0, 0, s * 0.5), jitter=0.03)
-    # Veranda rail.
-    for x in (-1.35, -0.7, 0.7, 1.35):
-        p.rod(BAMBOO_A, (x, -1.95, 1.6), (x, -1.95, 2.2), 0.04)
-    p.rod(BAMBOO_A, (-1.4, -1.95, 2.2), (-0.55, -1.95, 2.2), 0.04)
-    p.rod(BAMBOO_A, (0.55, -1.95, 2.2), (1.4, -1.95, 2.2), 0.04)
-    ladder(p, (0.0, -2.7, 0.0), (0.0, -2.0, 1.55), BAMBOO_B, rungs=5)
-    # Batalan on the -X side: a slatted platform with a water jar.
-    for k in range(6):
-        p.box(BAMBOO_A if k % 2 else BAMBOO_B, (0.14, 1.4, 0.06), loc=(-1.55 - k * 0.17, 0.0, 1.32), jitter=0.04)
-    for y in (-0.6, 0.6):
-        p.cone(WOOD_DARK, 6, 0.06, 0.06, 1.3, loc=(-2.4, y, 0.65))
-    jar(p, -2.05, 0.25, 1.35, 0.85)
-    # A fishing net drying between two poles at the +X side.
-    for y in (-1.2, 0.9):
-        p.rod(BAMBOO_GREEN, (2.2, y, 0.0), (2.2, y, 2.0), 0.04)
-    p.poly(lambda co, nrm: mix((0.45, 0.5, 0.42), (0.6, 0.62, 0.5), (co.z - 0.6) / 1.4),
-           [(2.2, -1.2, 1.95), (2.2, 0.9, 1.95), (2.22, 0.75, 0.7), (2.22, -1.05, 0.6)], [[0, 1, 2, 3]], kind="two")
-    for k in range(5):
-        y = -1.1 + k * 0.48
-        p.ico((0.95, 0.75, 0.25), 0.06, loc=(2.24, y, 1.95))  # floats
-    p.grade()
-    p.finish()
+    W, Y0, Y1, F = BK_W, BK_Y0, BK_Y1, BK_FLOOR
+    k = kubo(h, rng, W, Y0, Y1, F, "pawid", (NIPA_WALL,), BK_DOOR,
+             {"front": [(-1.4, 0.8), (1.4, 0.8)], "back": [(-0.5, 1.1)], "left": [(0.7, 1.0)], "right": [(1.3, 0.9)]},
+             (NIPA_B, NIPA_EDGE), BK_STAIRS, landing=1.5, balkon=True,
+             shutter=((0.62, 0.48, 0.27), (0.52, 0.4, 0.22)))
+    walls, openings, yf, RZ = k["walls"], k["openings"], k["yf"], k["rail"]
+    banggera(p, *walls["right"], openings["right"][0])
+    batalan(h, -W - 0.3 - 1.4, -W - 0.3, 0.3, 2.3, F - 0.28, ("x0", "y1"), rng)
+    # On the porch: fish drying on a line between two poles, a bench, a fish trap.
+    for x in (-2.3, -0.85):
+        pole(p, BAMBOO_B, (x, yf + 0.07, RZ), (x, yf + 0.07, F + 1.75), 0.03, caps=True)
+    pole(p, ROPE, (-2.3, yf + 0.07, F + 1.7), (-0.85, yf + 0.07, F + 1.66), 0.009, sides=3)
+    for i in range(6):
+        fish_shape(p, (-2.15 + i * 0.23, yf + 0.07, F + 1.69 - 0.006 * i), 0.26, (0.83, 0.74, 0.6) if i % 2 else (0.74, 0.66, 0.56),
+                   (0, -1, 0), hang=True)
+    p.box(tint(BAMBOO_B, 0.95), (1.0, 0.3, 0.05), loc=(1.5, Y0 - 0.5, F + 0.42))
+    for x in (1.1, 1.9):
+        p.box(tint(BAMBOO_B, 0.7), (0.06, 0.26, 0.4), loc=(x, Y0 - 0.5, F + 0.2))
+    h.solid.box(0.95, 2.18, Y0 - 0.7, Y0 - 0.3, F, F + 0.45)
+    p.cone(shade_z(tint(BAMBOO_B, 0.75), BAMBOO_A, F, F + 0.5), 7, 0.2, 0.09, 0.46, loc=(-1.9, Y0 - 0.55, F + 0.23), jitter=0.05)
+    h.solid.box(-2.18, -1.6, Y0 - 0.85, Y0 - 0.3, F, F + 0.5)
+    # A fishing net hung over the porch rail to dry, its floats along the foot.
+    net_lattice(p, (0.74, yf + 0.03, RZ + 0.03), (2.3, yf + 0.03, RZ + 0.03), (2.34, yf - 0.32, F - 0.5), (0.7, yf - 0.32, F - 0.45),
+                (0.5, 0.56, 0.46), lines=9, width=0.028, toward=(0, -1, 0.2))
+    for i in range(6):
+        bead(p, FLOAT_ORANGE if i % 2 == 0 else FLOAT_WHITE, 0.07, (0.76 + i * 0.31, yf - 0.33, F - 0.5 + 0.02 * (i % 2)))
+    bukal_inside(h, k, rng)
+    # In the silong: fish crates, a coil of rope, paddles against a post, a fish trap.
+    p.box(tint(WOOD, 1.05), (0.7, 0.5, 0.36), loc=(0.9, 1.0, 0.18), rot=(0, 0, 0.2), jitter=0.06)
+    p.box(tint(WOOD, 0.9), (0.64, 0.46, 0.32), loc=(1.0, 0.95, 0.52), rot=(0, 0, -0.15), jitter=0.06)
+    for i in range(3):
+        p.cone(tint(ROPE, 0.88 + 0.07 * i), 7, 0.28 - 0.045 * i, 0.28 - 0.045 * i, 0.06, loc=(-0.9, 0.8, 0.03 + 0.06 * i))
+    paddle(p, (1.6, -0.6, 0.0), (2.05, -1.1, 1.2))
+    paddle(p, (2.6, -0.75, 0.0), (2.2, -1.12, 1.15))
+    p.cone(shade_z(tint(BAMBOO_B, 0.75), BAMBOO_A, 0.0, 0.5), 7, 0.24, 0.1, 0.55, loc=(-1.3, -0.4, 0.28), rot=(0.0, 1.2, 0.4), jitter=0.05)
+    h.finish()
+
+
+def bukal_inside(h, k, rng):
+    """The room of the fishing family's bahay kubo."""
+    p = h.shell
+    W, Y0, Y1, F = BK_W, BK_Y0, BK_Y1, BK_FLOOR
+    walls = k["walls"]
+    # A papag (bamboo bed) in the back-left corner: frame, slats, a mat, a pillow, a blanket.
+    bx0, bx1, by0, by1 = -2.0, -0.55, 1.15, 2.1
+    p.box(tint(BAMBOO_B, 0.85), (bx1 - bx0, by1 - by0, 0.08), loc=((bx0 + bx1) / 2, (by0 + by1) / 2, F + 0.36), jitter=0.05)
+    for x in (bx0 + 0.06, bx1 - 0.06):
+        for y in (by0 + 0.06, by1 - 0.06):
+            pole(p, BAMBOO_B, (x, y, F), (x, y, F + 0.56 if y > 1.5 else F + 0.4), 0.045, sides=5, caps=True)
+    floor_slats(p, bx0, bx1, by0, by1, F + 0.405, 6, (BAMBOO_A, tint(BAMBOO_A, 0.9)), along="y")
+    woven_mat(p, bx0 + 0.1, bx1 - 0.1, by0 + 0.08, by1 - 0.3, F + 0.415, 4, 3, ((0.86, 0.74, 0.44), (0.72, 0.56, 0.3)))
+    p.box((0.96, 0.94, 0.88), (0.5, 0.26, 0.1), loc=(bx0 + 0.4, by1 - 0.17, F + 0.47), jitter=0.04)
+    p.box(STRIPES[2], (0.5, 0.4, 0.07), loc=(bx1 - 0.4, by0 + 0.3, F + 0.46), rot=(0, 0, 0.15))
+    h.solid.box(bx0 - 0.1, bx1 + 0.05, by0 - 0.05, Y1, F, F + 0.45)
+    # A table with two stools, set with grilled fish, rice and a lamp.
+    tx, ty = 0.2, 0.25
+    low_table(h, tx, ty, F, 1.1, 0.7, 0.62, colour=tint(BAMBOO_B, 0.95))
+    top = F + 0.62
+    p.cone((0.86, 0.84, 0.8), 7, 0.16, 0.16, 0.015, loc=(tx + 0.2, ty, top + 0.008))
+    fish_shape(p, (tx + 0.2, ty, top + 0.02), 0.26, (0.7, 0.5, 0.3), (0, 0, 1), flat=True)
+    p.cone(lambda co, n: (0.97, 0.96, 0.92) if n.z > 0.9 else (0.55, 0.36, 0.22), 7, 0.1, 0.14, 0.07, loc=(tx - 0.25, ty + 0.1, top + 0.035))
+    p.cone((0.3, 0.32, 0.36), 6, 0.05, 0.03, 0.06, loc=(tx - 0.35, ty - 0.2, top + 0.03))
+    bead(p, (1.0, 0.86, 0.42), 0.035, (tx - 0.35, ty - 0.2, top + 0.1), scale=(1, 1, 1.5))
+    for (sx, sy) in ((tx - 0.3, ty - 0.62), (tx + 0.3, ty + 0.62)):
+        p.cone(lambda co, n: tint(WOOD, 1.1) if n.z > 0.9 else WOOD_DARK, 6, 0.16, 0.17, 0.36, loc=(sx, sy, F + 0.18))
+        h.solid.box(sx - 0.17, sx + 0.17, sy - 0.17, sy + 0.17, F, F + 0.36)
+    # The kitchen corner: the hearth, a basket of the day's catch beside it, a shelf of jars.
+    dapugan(h, 1.15, 2.0, 1.4, 2.1, F)
+    weave = shade_z(tint(BAMBOO_B, 0.72), BAMBOO_A, F, F + 0.3)
+    p.cone(lambda co, n: tint(BAMBOO_B, 0.5) if n.z > 0.9 else weave(co, n), 8, 0.18, 0.24, 0.28, loc=(0.72, Y1 - 0.38, F + 0.14))
+    for i in range(3):
+        fish_shape(p, (0.7 + 0.05 * i, Y1 - 0.4 + 0.07 * (i % 2), F + 0.29 + 0.01 * i), 0.26, (0.62, 0.7, 0.76) if i % 2 else (0.78, 0.8, 0.82),
+                   (0, 0, 1), flat=True, tail=1 if i % 2 else -1)
+    h.solid.box(0.45, 1.15, Y1 - 0.7, Y1, F, F + 0.4)
+    wall_shelf(p, *walls["back"], W - 1.5, F + 1.9, 1.2, (CLAY, (0.86, 0.84, 0.8), CLAY_DARK, (0.62, 0.4, 0.24)))
+    # A food cabinet (paminggalan) of bamboo slats by the door.
+    cab = tint(BAMBOO_B, 0.9)
+    p.box(cab, (0.9, 0.46, 1.3), loc=(1.5, Y0 + 0.36, F + 0.75), jitter=0.05)
+    for z in (F + 0.1,):
+        for x in (1.1, 1.9):
+            pole(p, tint(BAMBOO_B, 0.7), (x, Y0 + 0.36, F), (x, Y0 + 0.36, F + 0.12), 0.03)
+    for i in range(7):  # its slatted front
+        x = 1.12 + i * 0.127
+        p.poly(tint(BAMBOO_A, 0.95) if i % 2 else tint(BAMBOO_B, 0.8), [(x, Y0 + 0.6, F + 0.2), (x + 0.08, Y0 + 0.6, F + 0.2),
+                                                                      (x + 0.08, Y0 + 0.6, F + 1.32), (x, Y0 + 0.6, F + 1.32)], [[0, 1, 2, 3]])
+    p.box(tint(BAMBOO_B, 0.7), (0.96, 0.5, 0.05), loc=(1.5, Y0 + 0.36, F + 1.42))
+    h.solid.box(1.0, W, Y0, Y0 + 0.65, F, F + 1.5)
+    # The fishing gear in the front-left corner: a heap of net with floats, a trap, a rod.
+    net = (0.42, 0.5, 0.42)
+    p.clump(lambda co, n: mix(tint(net, 0.7), tint(net, 1.2), (co.z - F) / 0.4), 0.34, loc=(-1.6, Y0 + 0.5, F + 0.16), scale=(1.2, 1, 0.55),
+            jitter=0.08)
+    for i in range(4):
+        bead(p, FLOAT_ORANGE if i % 2 else FLOAT_WHITE, 0.06, (-1.85 + 0.17 * i, Y0 + 0.42 + 0.1 * (i % 2), F + 0.36))
+    p.cone(shade_z(tint(BAMBOO_B, 0.75), BAMBOO_A, F, F + 0.5), 7, 0.22, 0.1, 0.48, loc=(-0.95, Y0 + 0.42, F + 0.24), jitter=0.05)
+    pole(p, (0.35, 0.23, 0.12), (-1.95, Y0 + 0.2, F), (-1.6, Y0 + 0.12, F + 1.9), 0.02, caps=True)
+    h.solid.box(-W, -0.72, Y0, Y0 + 0.85, F, F + 0.6)
+    # A salakot on the back wall; mats on the floor.
+    p.cone(lambda co, n: mix(STRAW_DARK, STRAW, (Y1 - co.y) / 0.2), 9, 0.3, 0.03, 0.16, loc=(-0.2, Y1 - 0.1, F + 1.95),
+           rot=(math.pi / 2, 0, 0), jitter=0.05)
+    woven_mat(p, -1.1, -0.2, -0.75, 0.65, F + 0.014, 3, 4, ((0.86, 0.74, 0.44), (0.72, 0.56, 0.3)))
+    woven_mat(p, -0.45, 0.45, Y0 + 0.12, Y0 + 0.58, F + 0.014, 3, 2, ((0.78, 0.36, 0.28), (0.86, 0.74, 0.44)))
+
+
+LR_W, LR_FLOOR = 1.9, 2.0                  # half the room's side, the floor's height
+LR_DOOR = (-0.55, 0.55)
+LR_STAIRS = (0.0, 1.3, 2.2)
+AMAKAN = ((0.84, 0.72, 0.45), (0.46, 0.3, 0.17))   # woven bamboo in two tones
 
 
 def build_house_loro():
-    """Isla Loro: a jungle house on tall log stilts. Dark plank walls with a painted band in
-    the parrots' colours, a very steep cogon roof that comes down low, a long ladder and a
-    lantern by the door."""
-    p = Part("HouseLoro", seed=71)
-    for x in (-1.1, 1.1):
-        for y in (-1.1, 1.1):
-            p.cone(shade_z(WOOD_WET, TRUNK_LOW, 0.0, 2.0), 7, 0.16, 0.13, 2.2, loc=(x, y, 1.1), jitter=0.04)
-    for z in (0.7, 1.5):  # cross braces
-        p.rod(WOOD_DARK, (-1.1, -1.1, z), (1.1, -1.1, z + 0.5), 0.05)
-        p.rod(WOOD_DARK, (1.1, 1.1, z), (-1.1, 1.1, z + 0.5), 0.05)
-    p.box(WOOD_DARK, (2.8, 2.8, 0.18), loc=(0, 0, 2.2), jitter=0.05)
-    # Plank walls, vertical, dark red-brown.
-    for i in range(9):
-        o = -1.0 + i * 0.25
-        c = PLANK_RED if i % 2 == 0 else mix(PLANK_RED, WOOD_DARK, 0.35)
-        p.box(c, (0.25, 0.07, 1.2), loc=(o, -1.05, 2.9), jitter=0.04)
-        p.box(c, (0.25, 0.07, 1.2), loc=(o, 1.05, 2.9), jitter=0.04)
-        p.box(c, (0.07, 0.25, 1.2), loc=(-1.05, o, 2.9), jitter=0.04)
-        p.box(c, (0.07, 0.25, 1.2), loc=(1.05, o, 2.9), jitter=0.04)
-    # Painted band of triangles under the eaves: red, yellow and green, like the parrots.
-    colours = [TRIM_RED, TRIM_YELLOW, TRIM_GREEN]
-    for side in range(4):
-        for k in range(8):
-            t = -0.95 + k * 0.27
-            c = colours[(k + side) % 3]
-            if side == 0:
-                pts = [(t - 0.12, -1.1, 3.42), (t + 0.12, -1.1, 3.42), (t, -1.1, 3.2)]
-            elif side == 1:
-                pts = [(t + 0.12, 1.1, 3.42), (t - 0.12, 1.1, 3.42), (t, 1.1, 3.2)]
-            elif side == 2:
-                pts = [(-1.1, t + 0.12, 3.42), (-1.1, t - 0.12, 3.42), (-1.1, t, 3.2)]
-            else:
-                pts = [(1.1, t - 0.12, 3.42), (1.1, t + 0.12, 3.42), (1.1, t, 3.2)]
-            p.poly(c, pts, [[0, 1, 2]], kind="two")
-    # Door and a small window.
-    p.box(WOOD_DARK, (0.66, 0.06, 0.95), loc=(0, -1.09, 2.78))
-    p.box(TRIM_YELLOW, (0.8, 0.08, 0.07), loc=(0, -1.11, 3.28))
-    p.box(WOOD_DARK, (0.06, 0.45, 0.4), loc=(-1.09, 0.2, 2.95))
-    # Very steep cogon roof in tiers, coming down low over the walls.
-    tiers = ((2.35, 1.5, 1.0, 3.75, COGON), (1.6, 0.8, 1.1, 4.7, COGON_DARK), (0.9, 0.0, 1.3, 5.75, COGON))
-    for r1, r2, depth, z, c in tiers:
-        p.cone(shade_z(COGON_DARK, c, z - depth / 2, z + depth / 2), 4, r1, r2, depth, loc=(0, 0, z),
-               rot=(0, 0, math.pi / 4), jitter=0.04)
-    p.cone(WOOD_DARK, 6, 0.06, 0.0, 0.7, loc=(0, 0, 6.6))
-    # A long ladder and a lantern by the door.
-    ladder(p, (0.0, -2.2, 0.0), (0.0, -1.3, 2.18), BAMBOO_B, rungs=7)
-    p.rod(WOOD_DARK, (0.55, -1.1, 3.25), (0.55, -1.45, 3.25), 0.025)
-    p.box((1.0, 0.85, 0.4), (0.16, 0.16, 0.22), loc=(0.55, -1.45, 3.05))
-    p.grade()
-    p.finish()
+    """Isla Loro: a bahay kubo of the wet uplands, on tall posts. Walls of amakan (bamboo
+    woven in two tones that make diamonds), a very steep cogon roof, tukod windows, a
+    railed porch at the top of long bamboo stairs; a hammock (duyan) slung under the floor,
+    the mortar, firewood and a water jar filled by a bamboo gutter (alulod); a vine up one
+    post and a perch for the island's parrots. Inside: a hammock, the banig, a low round
+    table of fruit, the hearth, baskets (bayong) and a carved parrot on its perch."""
+    h = House("HouseLoro", seed=71)
+    p, lid = h.shell, h.lid
+    rng = random.Random(72)
+    W, F = LR_W, LR_FLOOR
+    k = kubo(h, rng, W, -W, W, F, "amakan", (AMAKAN,), LR_DOOR,
+             {"front": [(-1.25, 0.7), (1.25, 0.7)], "back": [(-0.5, 1.0)], "left": [(0.0, 1.0)], "right": [(0.85, 0.9)]},
+             (COGON, COGON_DARK), LR_STAIRS, landing=1.1, balkon=True, overhang=0.65, pitch=1.22, gablet=0.7, strips=6,
+             shutter=(AMAKAN[0], tint(AMAKAN[0], 0.82)))
+    walls, openings, yf, RZ, x1 = k["walls"], k["openings"], k["yf"], k["rail"], k["x1"]
+    banggera(p, *walls["right"], openings["right"][0])
+    # A perch for the parrots on the porch rail, and plants hung under the floor.
+    pole(p, BAMBOO_B, (x1 - 0.07, yf + 0.07, RZ), (x1 - 0.07, yf + 0.07, RZ + 0.75), 0.035, caps=True)
+    pole(p, BAMBOO_A, (x1 - 0.47, yf + 0.07, RZ + 0.7), (x1 + 0.33, yf + 0.07, RZ + 0.7), 0.03, caps=True)
+    for (x, y) in ((-W - 0.35, -0.9), (W + 0.35, 0.2)):
+        hanging_plant(p, x, y, F - 0.3, JUNGLE, JUNGLE_LIGHT, flower=LEAF_BLOSSOM, drop=0.5)
+    # In the tall silong: a hammock between two posts, the mortar, firewood, a hen.
+    a, b = Vector((-W, -W, 1.35)), Vector((-W, W, 1.35))
+    for i in range(8):
+        t0, t1 = 0.1 + 0.8 * i / 8, 0.1 + 0.8 * (i + 1) / 8
+        pts = []
+        for t in (t0, t1):
+            c = a.lerp(b, t) - Vector((0, 0, 0.55 * 4 * t * (1 - t)))
+            pts += [(c.x + 0.42, c.y, c.z + 0.1), (c.x + 0.05, c.y, c.z - 0.06), (c.x - 0.3, c.y, c.z + 0.1)]
+        p.poly(STRIPES[i % 3], pts, [[0, 3, 4, 1], [1, 4, 5, 2]], jitter=0.05)
+    for end, t in ((a, 0.1), (b, 0.9)):
+        c = a.lerp(b, t) - Vector((0, 0, 0.55 * 4 * t * (1 - t)))
+        for off in (0.42, 0.05, -0.3):
+            pole(p, ROPE, (end.x + 0.03, end.y + (0.05 if t < 0.5 else -0.05), end.z + 0.2), (c.x + off, c.y, c.z + 0.05), 0.012, sides=3)
+    lusong(p, 1.1, -1.0)
+    firewood(p, 0.9, 1.0, length=0.7, along="y")
+    hen_basket(p, -0.2, 0.3, HEN_COLOURS[0])
+    # A big water jar at the corner, filled from the roof by a bamboo gutter (alulod).
+    jar(p, x1 + 0.45, k["yb"] - 0.2, 0.0, 1.3)
+    pole(p, BAMBOO_GREEN, (x1 + 0.5, k["yb"] + 0.35, k["eave"] - 0.02), (x1 + 0.46, k["yb"] - 0.15, 0.95), 0.045, sides=5)
+    # A vine climbing a post.
+    for i in range(10):
+        ang = i * 1.25
+        z = 0.2 + i * 0.2
+        c = (-W + 0.2 * math.cos(ang), W + 0.2 * math.sin(ang), z)
+        tip = (-W + 0.44 * math.cos(ang + 0.5), W + 0.44 * math.sin(ang + 0.5), z + 0.12)
+        _leaf(p, c, tip, (-math.sin(ang), math.cos(ang), 0.0), 0.08, 0.06, JUNGLE, JUNGLE_LIGHT)
+    loro_inside(h, k, rng)
+    h.finish()
+
+
+def loro_inside(h, k, rng):
+    """The room of the upland bahay kubo."""
+    p = h.shell
+    W, F = LR_W, LR_FLOOR
+    walls = k["walls"]
+    # A hammock (duyan) across the back-left corner.
+    a, b = Vector((-W + 0.08, 0.2, F + 1.25)), Vector((-0.3, W - 0.08, F + 1.25))
+    along = (b - a)
+    side = Vector((along.y, -along.x, 0)).normalized()
+    sag = lambda t: 0.62 * 4 * t * (1 - t)
+    for i in range(8):
+        t0, t1 = 0.12 + 0.76 * i / 8, 0.12 + 0.76 * (i + 1) / 8
+        pts = []
+        for t in (t0, t1):
+            c = a + along * t - Vector((0, 0, sag(t)))
+            pts += [tuple(c + side * 0.34 + Vector((0, 0, 0.08))), tuple(c - Vector((0, 0, 0.06))), tuple(c - side * 0.34 + Vector((0, 0, 0.08)))]
+        p.poly(STRIPES[i % 3], pts, [[0, 3, 4, 1], [1, 4, 5, 2]], jitter=0.05)
+    for end, t in ((a, 0.12), (b, 0.88)):
+        c = a + along * t - Vector((0, 0, sag(t)))
+        for off in (-0.3, 0.0, 0.3):
+            pole(p, ROPE, tuple(end), tuple(c + side * off + Vector((0, 0, 0.04))), 0.012, sides=3)
+    h.solid.box(-W, -0.15, 0.35, W, F, F + 0.85)
+    # The hearth in the back-right corner, with a shelf of jars.
+    dapugan(h, 0.95, 1.8, 1.1, 1.8, F)
+    wall_shelf(p, *walls["back"], W - 1.35, F + 1.9, 0.9, (CLAY, CLAY_DARK, (0.86, 0.84, 0.8)))
+    # A low round table of fruit in the middle, and the banig rolled up beside it.
+    tx, ty = 0.15, -0.35
+    p.cone(lambda co, n: tint(WOOD, 1.1) if n.z > 0.9 else WOOD_DARK, 9, 0.5, 0.5, 0.06, loc=(tx, ty, F + 0.33))
+    p.cone(WOOD_DARK, 6, 0.16, 0.12, 0.3, loc=(tx, ty, F + 0.15))
+    h.solid.box(tx - 0.45, tx + 0.45, ty - 0.45, ty + 0.45, F, F + 0.36)
+    top = F + 0.36
+    weave = shade_z(tint(BAMBOO_B, 0.72), BAMBOO_A, top, top + 0.12)
+    p.cone(lambda co, n: tint(BAMBOO_B, 0.5) if n.z > 0.9 else weave(co, n), 8, 0.16, 0.24, 0.1, loc=(tx, ty, top + 0.05))
+    for i in range(5):
+        ang = i * 1.26
+        colour = ((0.98, 0.78, 0.2), (0.92, 0.5, 0.2), (0.7, 0.78, 0.25), TRIM_RED, (0.98, 0.84, 0.3))[i]
+        bead(p, colour, 0.06, (tx + 0.1 * math.cos(ang), ty + 0.1 * math.sin(ang), top + 0.13), scale=(1.2, 0.9, 0.9))
+    for i in range(3):  # a hand of bananas
+        p.box(BANANA_FRUIT, (0.05, 0.22, 0.05), loc=(tx - 0.3 + 0.045 * i, ty + 0.18, top + 0.03), rot=(0, 0, 0.3 + 0.12 * i))
+    pole(p, lambda co, n: (0.86, 0.74, 0.44) if abs(n.y) < 0.9 else (0.72, 0.56, 0.3), (-1.0, -1.0, F + 0.11), (-1.0, 0.05, F + 0.11),
+         0.11, sides=7, caps=True)
+    h.solid.box(-1.12, -0.88, -1.0, 0.05, F, F + 0.22)
+    # Baskets (bayong) of fruit along the right wall.
+    for i, (y, s) in enumerate(((-0.75, 1.0), (-0.15, 0.8))):
+        wv = shade_z(tint(BAMBOO_B, 0.72), BAMBOO_A, F, F + 0.3)
+        p.cone(lambda co, n, wv=wv: tint(BAMBOO_B, 0.5) if n.z > 0.9 else wv(co, n), 8, 0.2 * s, 0.26 * s, 0.3 * s, loc=(W - 0.32, y, F + 0.15 * s),
+               jitter=0.05)
+        for j in range(4):
+            ang = j * 1.6 + i
+            bead(p, (BANANA_FRUIT, (0.92, 0.5, 0.2), (0.98, 0.78, 0.2), TRIM_RED)[(j + i) % 4], 0.065 * s,
+                 (W - 0.32 + 0.1 * s * math.cos(ang), y + 0.1 * s * math.sin(ang), F + 0.33 * s), scale=(1.2, 0.9, 0.9))
+    h.solid.box(W - 0.65, W, -1.2, 0.2, F, F + 0.4)
+    # A carved parrot on its perch in the front-left corner, and a water jar by the door.
+    px, py = -1.45, -1.45
+    pole(p, WOOD_DARK, (px, py, F), (px, py, F + 1.3), 0.04, sides=5)
+    pole(p, WOOD, (px - 0.3, py, F + 1.28), (px + 0.3, py, F + 1.28), 0.03, caps=True)
+    p.cone(WOOD_DARK, 6, 0.2, 0.16, 0.06, loc=(px, py, F + 0.03))
+    bead(p, (0.25, 0.70, 0.30), 0.1, (px + 0.12, py, F + 1.43), scale=(0.9, 0.9, 1.5))
+    bead(p, (0.88, 0.22, 0.20), 0.075, (px + 0.12, py - 0.03, F + 1.62))
+    p.poly(BEAK, [(px + 0.12, py - 0.09, F + 1.64), (px + 0.12, py - 0.09, F + 1.58), (px + 0.12, py - 0.17, F + 1.59)], [[0, 1, 2]])
+    p.poly((0.20, 0.42, 0.85), [(px + 0.1, py + 0.06, F + 1.36), (px + 0.14, py + 0.06, F + 1.36), (px + 0.13, py + 0.2, F + 1.0),
+                               (px + 0.11, py + 0.2, F + 1.0)], [[0, 1, 2, 3]])
+    for s in (-1, 1):
+        p.poly((0.20, 0.42, 0.85), [(px + 0.12 + s * 0.09, py - 0.02, F + 1.52), (px + 0.12 + s * 0.1, py + 0.1, F + 1.36),
+                                   (px + 0.12 + s * 0.09, py + 0.02, F + 1.3)], [[0, 1, 2]])
+    h.solid.box(-W, -1.2, -W, -1.2, F, F + 1.7)
+    jar(p, 1.5, -1.5, F, 0.8)
+    h.solid.box(1.2, W, -W, -1.2, F, F + 0.7)
+    # A salakot on the back wall; mats on the floor.
+    p.cone(lambda co, n: mix(STRAW_DARK, STRAW, (W - co.y) / 0.2), 9, 0.3, 0.03, 0.16, loc=(0.35, W - 0.1, F + 1.95),
+           rot=(math.pi / 2, 0, 0), jitter=0.05)
+    woven_mat(p, -0.45, 0.45, -W + 0.12, -W + 0.58, F + 0.014, 3, 2, ((0.78, 0.36, 0.28), (0.86, 0.74, 0.44)))
 
 
 def build_dock():
     """Plank dock from the shore (x = 0) out to sea (x = 8); top of the boards at 1.04.
-    Each plank has its own shade; posts are dark and wet below the water line."""
+    Each plank has its own shade; posts are dark and wet below the water line, tied with
+    rope and braced under the boards. Nothing is added on top of the boards: the child
+    walks there."""
     p = Part("Dock", seed=7)
     rng = random.Random(8)
     for i in range(9):
@@ -3072,7 +4129,15 @@ def build_dock():
     for x in (2.5, 5.2, 7.85):
         for y in (-1.05, 1.05):
             p.cone(shade_z(WOOD_WET, WOOD_DARK, -0.1, 0.4), 6, 0.12, 0.12, 1.9, loc=(x, y, 0.1))
-            p.cone(WOOD_DARK, 6, 0.14, 0.13, 0.08, loc=(x, y, 0.75))  # rope band
+            rope_wrap(p, x, y, 0.68, 0.14)                               # rope lashing under the boards
+            p.cone(tint(WOOD_WET, 0.8), 6, 0.15, 0.13, 0.1, loc=(x, y, -0.02))  # the dark wet line
+        # A cross beam and an X brace between each pair of posts, under the boards.
+        p.box(WOOD_DARK, (0.12, 2.1, 0.1), loc=(x, 0, 0.72))
+        for s in (-1, 1):
+            p.rod(tint(WOOD_DARK, 1.15), (x, -1.0 * s, 0.62), (x, 1.0 * s, 0.12), 0.04, segments=4)
+    # An old tyre-less fender of rope and a mooring line hang at the sea end, below the boards.
+    p.rod(ROPE, (7.95, -0.7, 0.85), (7.95, -0.7, 0.45), 0.02, segments=4)
+    p.cone(ROPE, 7, 0.14, 0.14, 0.09, loc=(8.0, -0.7, 0.36), rot=(0, math.pi / 2, 0))
     p.finish()
 
 
@@ -3094,6 +4159,14 @@ def build_raft():
     # Paddle lying across the raft.
     p.box(WOOD, (1.4, 0.06, 0.05), loc=(0.1, 0.25, 0.4), rot=(0, 0, 0.5))
     p.box(WOOD, (0.4, 0.2, 0.03), loc=(0.82, 0.63, 0.4), rot=(0, 0, 0.5))
+    # Rope lashings where each cross-pole sits on the outer poles, and a coil of spare
+    # rope at one corner (all low: the child stands in the middle).
+    for x in (-1.0, 1.0):
+        for y in (-0.9, 0.0, 0.9):
+            p.cone(tint(ROPE, 0.95), 6, 0.125, 0.125, 0.07, loc=(x, y, 0.38), rot=(math.pi / 2, 0, 0))
+    for k in range(3):
+        p.cone(tint(ROPE, 0.9 + 0.07 * k), 8, 0.17 - 0.035 * k, 0.17 - 0.035 * k, 0.035,
+               loc=(-0.45, -0.72, 0.36 + 0.035 * k))
     p.finish()
 
 
@@ -3203,15 +4276,20 @@ def build_palm():
 
 
 def build_rock():
-    """Rounded, uneven shore rock: dark at the base, lighter on top with a little moss."""
+    """Shore rocks: one big uneven boulder with two smaller ones leaning on it, dark at
+    the base, lighter on top, moss on the flat tops. About as wide as the single rock it
+    replaces, so it blocks the same ground."""
     random.seed(11)
     p = Part("Rock", seed=13)
 
     def rock_col(co, n):
         c = mix(ROCK_LOW, ROCK_HIGH, (co.z + 0.25) / 0.75)
-        return mix(c, MOSS, 0.35) if n.z > 0.75 else c
+        c = mix(c, (0.52, 0.47, 0.42), 0.25 * max(-n.y, 0.0))  # a warm side, away from the sea wind
+        return mix(c, MOSS, 0.4) if n.z > 0.75 else c
 
-    p.boulder(rock_col, 0.8, loc=(0, 0, 0.18), scale=(1.0, 1.0, 0.7), jitter=0.06)
+    p.boulder(rock_col, 0.74, loc=(-0.06, 0.04, 0.2), scale=(1.0, 0.95, 0.74), jitter=0.06)
+    p.boulder(rock_col, 0.4, loc=(0.42, -0.26, 0.1), scale=(1.0, 1.0, 0.7), jitter=0.06)
+    p.boulder(rock_col, 0.24, loc=(-0.36, -0.42, 0.05), scale=(1.1, 0.9, 0.6), jitter=0.06)
     p.finish()
 
 
@@ -3258,197 +4336,450 @@ BANDERITAS = ((0.90, 0.20, 0.20), (0.98, 0.85, 0.20), (0.20, 0.45, 0.85), (0.25,
 
 
 def build_flower_pots():
-    """5 bituin: three clay pots of flowers in a row. Origin at the ground."""
+    """5 bituin: three clay pots of flowers in a row, each a leafy plant with open flowers.
+    Origin at the ground."""
     p = Part("FlowerPots", seed=41)
+    rng = random.Random(42)
     for i, x in enumerate((-0.4, 0.0, 0.4)):
-        p.cone(shade_z(tint(TERRACOTTA, 0.8), TERRACOTTA, 0.0, 0.26), 8, 0.13, 0.17, 0.26, loc=(x, 0, 0.13))
-        p.cone(TERRACOTTA, 8, 0.19, 0.19, 0.05, loc=(x, 0, 0.25))
-        p.ico(GRASS_DARK, 0.16, loc=(x, 0, 0.38), jitter=0.08)
-        for k in range(3):
-            a = k * 2.1 + i
-            p.ico(FLOWERS[i], 0.05, loc=(x + 0.09 * math.cos(a), 0.09 * math.sin(a), 0.48 + 0.02 * k))
+        p.cone(shade_z(tint(TERRACOTTA, 0.75), TERRACOTTA, 0.0, 0.26), 8, 0.13, 0.17, 0.26, loc=(x, 0, 0.13))
+        p.cone(tint(TERRACOTTA, 1.08), 8, 0.19, 0.19, 0.05, loc=(x, 0, 0.25))
+        p.cone(tint(TERRACOTTA, 0.7), 8, 0.14, 0.15, 0.03, loc=(x, 0, 0.015))   # the saucer's shadowed foot
+        p.cone((0.3, 0.2, 0.13), 8, 0.165, 0.165, 0.02, loc=(x, 0, 0.275))      # soil
+        p.bush(lambda co, n: mix(GLOSSY_DARK, GLOSSY_LIGHT, min(max((co.z - 0.28) / 0.3, 0.0), 1.0)),
+               0.17, loc=(x, 0, 0.4), jitter=0.08)
+        for k in range(4):
+            a = k * 1.7 + i
+            c = (x + 0.11 * math.cos(a), 0.11 * math.sin(a), 0.5 + 0.03 * (k % 2))
+            n = (0.5 * math.cos(a), 0.5 * math.sin(a), 1.0)
+            _flower(p, c, n, 0.075, FLOWERS[i], petals=5, rng=rng)
+            p.ico((1.0, 0.88, 0.3), 0.016, loc=(c[0], c[1], c[2] + 0.012))
     p.finish()
 
 
+def veg_leaf(p, c, d, length, width, low, high, lift=0.5):
+    """A broad leaf from point c out along the flat unit direction d, arching up."""
+    tip = (c[0] + d[0] * length, c[1] + d[1] * length, c[2] + length * lift)
+    _leaf(p, c, tip, (-d[1], d[0], 0.0), width, length * 0.25, low, high)
+
+
 def build_vegetable_garden():
-    """12 bituin: fenced raised bed with rows of pechay, kamatis and talong (3.0 x 2.4 m)."""
+    """12 bituin: a fenced raised bed (3.0 x 2.4 m) with three rows on ridges of dark soil:
+    pechay in leafy rosettes, kamatis tied to stakes and talong; a squash vine in a corner,
+    a scarecrow in a straw hat at the back, a bean arch over the gate and a watering can.
+    The +X fence stays low: the water pump's bamboo pipe comes in over it."""
     p = Part("VegetableGarden", seed=42)
+    rng = random.Random(43)
     p.box(shade_z(SOIL_DARK, SOIL, 0.0, 0.18), (3.0, 2.4, 0.18), loc=(0, 0, 0.09))
     for y in (-1.2, 1.2):
         p.box(WOOD, (3.1, 0.08, 0.24), loc=(0, y, 0.12), jitter=0.05)
     for x in (-1.5, 1.5):
         p.box(WOOD, (0.08, 2.4, 0.24), loc=(x, 0, 0.12), jitter=0.05)
-    for y in (-0.75, 0.0, 0.75):
-        p.box(SOIL_DARK, (2.7, 0.42, 0.08), loc=(0, y, 0.2), jitter=0.03)
-    for i in range(6):  # pechay
+    for y in (-0.75, 0.0, 0.75):  # the rows: ridges of dark soil
+        face(p, SOIL_DARK, [(-1.38, y - 0.22, 0.181), (1.38, y - 0.22, 0.181), (1.38, y, 0.27), (-1.38, y, 0.27)],
+             (0, -1, 1), jitter=0.06)
+        face(p, tint(SOIL_DARK, 1.2), [(-1.38, y + 0.22, 0.181), (1.38, y + 0.22, 0.181), (1.38, y, 0.27), (-1.38, y, 0.27)],
+             (0, 1, 1), jitter=0.06)
+    for i in range(6):  # pechay: a rosette of broad leaves round a pale heart
         x = -1.1 + i * 0.44
-        p.ico(PECHAY, 0.15, loc=(x, -0.75, 0.3), scale=(1, 1, 0.7), jitter=0.06)
-        p.ico(tint(PECHAY, 1.15), 0.08, loc=(x, -0.75, 0.37))
-    for i in range(4):  # kamatis
+        for k in range(5):
+            a = k * 2 * math.pi / 5 + i * 0.7
+            veg_leaf(p, (x, -0.75, 0.26), (math.cos(a), math.sin(a)), 0.19, 0.075, tint(PECHAY, 0.62), tint(PECHAY, 1.08),
+                     lift=0.6)
+        bead(p, tint(PECHAY, 1.2), 0.05, (x, -0.75, 0.33))
+    tomato_leaf = lambda co, n: mix((0.16, 0.36, 0.17), (0.34, 0.56, 0.24), (co.z - 0.3) / 0.5)
+    for i in range(4):  # kamatis: tied to a stake, ripe and unripe fruit
         x = -1.0 + i * 0.67
-        p.rod(WOOD, (x + 0.12, 0, 0.2), (x + 0.12, 0, 0.9), 0.015)
-        p.ico(GRASS_DARK, 0.2, loc=(x, 0, 0.55), scale=(1, 1, 1.3), jitter=0.06)
+        pole(p, BAMBOO_B, (x + 0.1, 0.02, 0.2), (x + 0.1, 0.02, 1.0), 0.016, sides=3, caps=True)
+        p.clump(tomato_leaf, 0.2, loc=(x, 0, 0.56), scale=(1, 1, 1.3), jitter=0.07)
+        for k in range(4):
+            a = k * 1.6 + i
+            veg_leaf(p, (x, 0, 0.52 + 0.08 * (k % 2)), (math.cos(a), math.sin(a)), 0.26, 0.06, (0.16, 0.36, 0.17),
+                     (0.4, 0.6, 0.26), lift=0.25)
         for k in range(3):
             a = k * 2.2 + i
-            p.ico(TOMATO, 0.06, loc=(x + 0.16 * math.cos(a), 0.16 * math.sin(a), 0.45 + 0.06 * k))
-    for i in range(4):  # talong
+            bead(p, TOMATO if (k + i) % 3 else (0.62, 0.72, 0.25), 0.055,
+                 (x + 0.17 * math.cos(a), 0.17 * math.sin(a), 0.42 + 0.07 * k))
+    for i in range(4):  # talong: glossy fruit hanging under broad leaves
         x = -1.0 + i * 0.67
-        p.ico(GRASS_DARK, 0.2, loc=(x, 0.75, 0.45), jitter=0.06)
+        p.clump(lambda co, n: mix((0.2, 0.4, 0.22), (0.38, 0.58, 0.3), (co.z - 0.3) / 0.4), 0.19, loc=(x, 0.75, 0.47),
+                jitter=0.07)
+        for k in range(4):
+            a = k * 1.57 + 0.5 * i
+            veg_leaf(p, (x, 0.75, 0.48), (math.cos(a), math.sin(a)), 0.25, 0.085, (0.2, 0.4, 0.22), (0.42, 0.6, 0.3),
+                     lift=0.2)
         for k in (-1, 1):
-            p.ico(EGGPLANT, 0.06, loc=(x + 0.14 * k, 0.62, 0.33), scale=(1, 1, 2.2))
+            bead(p, EGGPLANT, 0.05, (x + 0.13 * k, 0.63, 0.34), scale=(1, 1, 2.3))
+    # A squash vine in the back corner.
+    p.ico((0.9, 0.56, 0.16), 0.13, loc=(-0.45, 1.0, 0.27), scale=(1, 1, 0.72))
+    bead(p, (0.5, 0.62, 0.22), 0.07, (-0.75, 1.02, 0.25))
+    for k in range(4):
+        a = k * 1.7 + 0.4
+        veg_leaf(p, (-0.6, 1.0, 0.24), (math.cos(a), math.sin(a)), 0.28, 0.11, (0.18, 0.4, 0.2), (0.4, 0.6, 0.28), lift=0.3)
     # Bamboo fence with an opening at the front.
     fence = []
-    for i in range(7):
-        fence.append((-1.6 + i * 0.533, 1.3))
-        fence.append((-1.6, -1.3 + i * 0.433))
-        fence.append((1.6, -1.3 + i * 0.433))
-    for i in range(3):
-        fence += [(-1.6 + i * 0.4, -1.3), (1.6 - i * 0.4, -1.3)]
-    for x, y in set(fence):
-        p.rod(BAMBOO_A, (x, y, 0.0), (x, y, 0.55), 0.03)
+    for i in range(6):
+        fence.append((-1.6 + i * 0.64, 1.3))
+        fence.append((-1.6, -1.3 + i * 0.52))
+        fence.append((1.6, -1.3 + i * 0.52))
+    fence += [(-1.2, -1.3), (1.2, -1.3)]
+    for x, y in sorted(set(fence)):
+        pole(p, tint(BAMBOO_A, rng.uniform(0.9, 1.05)), (x, y, 0.0), (x, y, 0.55 + rng.uniform(0.0, 0.06)), 0.032, sides=3,
+             caps=True)
     for z in (0.25, 0.5):
-        p.rod(BAMBOO_B, (-1.6, 1.3, z), (1.6, 1.3, z), 0.025)
-        p.rod(BAMBOO_B, (-1.6, -1.3, z), (-1.6, 1.3, z), 0.025)
-        p.rod(BAMBOO_B, (1.6, -1.3, z), (1.6, 1.3, z), 0.025)
-        p.rod(BAMBOO_B, (-1.6, -1.3, z), (-0.8, -1.3, z), 0.025)
-        p.rod(BAMBOO_B, (0.8, -1.3, z), (1.6, -1.3, z), 0.025)
+        pole(p, BAMBOO_B, (-1.6, 1.3, z), (1.6, 1.3, z), 0.024)
+        pole(p, BAMBOO_B, (-1.6, -1.3, z), (-1.6, 1.3, z), 0.024)
+        pole(p, BAMBOO_B, (1.6, -1.3, z), (1.6, 1.3, z), 0.024)
+        pole(p, BAMBOO_B, (-1.6, -1.3, z), (-0.8, -1.3, z), 0.024)
+        pole(p, BAMBOO_B, (0.8, -1.3, z), (1.6, -1.3, z), 0.024)
+    # The gate: two tall posts and an arch with a bean vine growing over it.
+    arch = [(-0.8, 0.0), (-0.8, 1.45), (-0.45, 1.75), (0.45, 1.75), (0.8, 1.45), (0.8, 0.0)]
+    for (x0, z0), (x1, z1) in zip(arch, arch[1:]):
+        pole(p, BAMBOO_A, (x0, -1.3, z0), (x1, -1.3, z1), 0.035, sides=4, caps=True)
+    vine_low, vine_high = (0.16, 0.4, 0.18), (0.42, 0.64, 0.28)
+    for k in range(11):
+        t = k / 10
+        seg = min(int(t * 4.999), 4)
+        f = t * 5 - seg
+        x = arch[seg][0] + (arch[seg + 1][0] - arch[seg][0]) * f
+        z = arch[seg][1] + (arch[seg + 1][1] - arch[seg][1]) * f
+        if z < 0.5:
+            continue
+        a = k * 2.4
+        veg_leaf(p, (x, -1.3, z), (math.cos(a) * 0.6, math.sin(a)), 0.2, 0.07, vine_low, vine_high, lift=0.2)
+    for x in (-0.3, 0.1, 0.38):  # bean pods hang from the arch
+        face(p, (0.45, 0.66, 0.26), [(x - 0.012, -1.3, 1.73), (x + 0.012, -1.3, 1.73), (x + 0.02, -1.31, 1.42), (x, -1.31, 1.4)],
+             (0, -1, 0), kind="two")
+    # The scarecrow at the back: a cross of poles in an old shirt, a sack head, a straw hat.
+    sx, sy = 1.3, 1.02
+    pole(p, WOOD, (sx, sy, 0.18), (sx, sy, 1.32), 0.03, sides=4)
+    pole(p, WOOD, (sx - 0.48, sy, 1.06), (sx + 0.48, sy, 1.06), 0.024, sides=4, caps=True)
+    p.box((0.78, 0.3, 0.24), (0.34, 0.12, 0.42), loc=(sx, sy, 0.96), jitter=0.06)
+    p.box((0.72, 0.27, 0.22), (0.8, 0.1, 0.13), loc=(sx, sy, 1.07), jitter=0.06)
+    for k in (-1, 1):
+        bead(p, STRAW, 0.06, (sx + k * 0.44, sy, 1.04), scale=(1.4, 1, 1))
+    p.ico((0.9, 0.82, 0.6), 0.125, loc=(sx, sy, 1.3))
+    for k in (-1, 1):
+        bead(p, (0.15, 0.1, 0.08), 0.02, (sx + k * 0.045, sy - 0.115, 1.32))
+    p.cone(lambda co, n: STRAW_DARK if n.z < 0 else mix(STRAW_DARK, STRAW, (co.z - 1.38) / 0.16), 8, 0.25, 0.03, 0.16,
+           loc=(sx, sy, 1.46), jitter=0.05)
+    # A watering can by the gate.
+    can = (0.46, 0.6, 0.66)
+    cx, cy, cz = 0.5, -1.06, 0.18
+    p.cone(lambda co, n: tint(can, 0.5) if n.z > 0.9 else can, 7, 0.11, 0.1, 0.2, loc=(cx, cy, cz + 0.1))
+    pole(p, can, (cx + 0.08, cy, cz + 0.1), (cx + 0.32, cy, cz + 0.27), 0.022, caps=True)
+    pole(p, can, (cx - 0.1, cy, cz + 0.2), (cx - 0.18, cy, cz + 0.12), 0.014, sides=3)
+    pole(p, can, (cx - 0.18, cy, cz + 0.12), (cx - 0.1, cy, cz + 0.04), 0.014, sides=3)
+    p.grade(ao_height=0.7, desat=0.05)
     p.finish()
 
 
 def build_water_pump():
-    """22 bituin: poso (hand pump) with a basin and a bamboo pipe that runs 1.75 m toward -X,
-    over the garden fence, ending in a trickle of water. Origin at the pump base."""
+    """22 bituin: poso (hand pump) on a concrete pad with a basin, a pail and a dipper, and
+    a bamboo pipe that runs 1.75 m toward -X, over the garden fence, ending in a trickle of
+    water. Origin at the pump base."""
     p = Part("WaterPump", seed=43)
-    p.box(CONCRETE, (0.7, 0.7, 0.2), loc=(0, 0, 0.1), jitter=0.04)
-    p.cone(shade_z(tint(METAL, 0.8), METAL, 0.2, 1.0), 8, 0.09, 0.08, 0.8, loc=(0, 0, 0.6))
-    p.ico(METAL, 0.11, loc=(0, 0, 1.0))
-    p.rod(METAL, (0.05, 0, 0.95), (0.55, 0, 1.15), 0.03)
-    p.rod(METAL, (0, -0.05, 0.75), (0, -0.3, 0.72), 0.035)
-    p.box(CONCRETE, (0.5, 0.4, 0.22), loc=(0, -0.45, 0.11), jitter=0.04)
-    p.box(WATER, (0.42, 0.32, 0.02), loc=(0, -0.45, 0.21))
-    # Bamboo pipe from the basin to the garden, on two forked supports.
-    p.rod(BAMBOO_GREEN, (-0.25, -0.45, 0.65), (-1.75, -0.45, 0.65), 0.05, segments=7)
-    p.rod(BAMBOO_GREEN, (-0.2, -0.45, 0.2), (-0.25, -0.45, 0.65), 0.05, segments=7)
+    rng = random.Random(44)
+    wet = (0.4, 0.33, 0.24)
+    face(p, wet, [(-0.5, -0.85, 0.012), (0.1, -0.95, 0.012), (0.62, -0.75, 0.012), (0.7, -0.2, 0.012), (0.5, 0.4, 0.012),
+                  (-0.2, 0.52, 0.012), (-0.55, 0.2, 0.012)], (0, 0, 1), jitter=0.04)  # the wet ground round it
+    p.box(tint(CONCRETE, 0.86), (0.92, 0.92, 0.06), loc=(0, 0, 0.03))
+    p.box(CONCRETE, (0.78, 0.78, 0.16), loc=(0, 0, 0.1), jitter=0.04)
+    # The pump: a tapered body with a band, a flared head, the spout, the long handle.
+    p.cone(shade_z(tint(METAL, 0.72), METAL, 0.18, 1.0), 8, 0.1, 0.075, 0.78, loc=(0, 0, 0.57))
+    p.cone(tint(METAL, 1.25), 8, 0.105, 0.105, 0.05, loc=(0, 0, 0.5))
+    p.cone(lambda co, n: DARK_INSIDE if n.z > 0.9 else tint(METAL, 1.1), 8, 0.085, 0.135, 0.17, loc=(0, 0, 1.03))
+    pole(p, METAL, (0, -0.06, 0.82), (0, -0.36, 0.8), 0.042, sides=6, caps=True)
+    pole(p, tint(METAL, 0.85), (0, -0.345, 0.82), (0, -0.345, 0.7), 0.042, sides=6, caps=True)
+    p.box(tint(METAL, 0.8), (0.05, 0.1, 0.16), loc=(0.02, 0.0, 1.14))
+    pole(p, tint(METAL, 1.2), (-0.1, 0, 1.14), (0.5, 0, 1.3), 0.026, sides=5, caps=True)
+    pole(p, WOOD, (0.46, 0, 1.29), (0.66, 0, 1.343), 0.036, sides=5, caps=True)
+    pole(p, tint(METAL, 1.3), (-0.08, 0, 1.145), (-0.03, 0, 1.0), 0.016, sides=3)
+    # The basin, a pail of water and a dipper.
+    p.box(CONCRETE, (0.56, 0.44, 0.24), loc=(0, -0.47, 0.12), jitter=0.04)
+    face(p, WATER, [(-0.23, -0.64, 0.243), (0.23, -0.64, 0.243), (0.23, -0.3, 0.243), (-0.23, -0.3, 0.243)], (0, 0, 1))
+    pail = (0.27, 0.46, 0.7)
+    p.cone(lambda co, n: tint(WATER, 0.95) if n.z > 0.9 else mix(tint(pail, 0.75), pail, co.z / 0.26), 8, 0.11, 0.14, 0.26,
+           loc=(0.5, -0.5, 0.13))
+    for k in (-1, 1):
+        pole(p, (0.55, 0.57, 0.58), (0.5 + k * 0.14, -0.5, 0.25), (0.5, -0.5, 0.4), 0.01, sides=3)
+    p.cone(lambda co, n: DARK_INSIDE if n.z > 0.9 else (0.82, 0.3, 0.25), 6, 0.055, 0.07, 0.09, loc=(0.2, 0.25, 0.225))
+    pole(p, (0.82, 0.3, 0.25), (0.25, 0.25, 0.25), (0.42, 0.3, 0.27), 0.014, sides=3, caps=True)
+    # Bamboo pipe from the basin to the garden, on two forked supports, jointed at its nodes.
+    pole(p, BAMBOO_GREEN, (-0.25, -0.45, 0.65), (-1.75, -0.45, 0.62), 0.05, sides=6, caps=True)
+    pole(p, BAMBOO_GREEN, (-0.2, -0.45, 0.2), (-0.25, -0.45, 0.67), 0.05, sides=6, caps=True)
+    for x in (-0.6, -1.05, -1.5):
+        p.cone(BAMBOO_NODE, 6, 0.058, 0.058, 0.03, loc=(x, -0.45, 0.642 - (x + 0.25) * -0.02), rot=(0, math.pi / 2, 0))
     for x in (-0.8, -1.4):
-        p.rod(WOOD_DARK, (x, -0.45, 0.0), (x, -0.45, 0.55), 0.03)
-        p.rod(WOOD_DARK, (x, -0.45, 0.5), (x - 0.08, -0.45, 0.68), 0.02)
-        p.rod(WOOD_DARK, (x, -0.45, 0.5), (x + 0.08, -0.45, 0.68), 0.02)
-    p.rod(WATER, (-1.75, -0.45, 0.6), (-1.75, -0.45, 0.2), 0.02)
+        pole(p, WOOD_DARK, (x, -0.45, 0.0), (x, -0.45, 0.55), 0.03)
+        pole(p, WOOD_DARK, (x, -0.45, 0.5), (x - 0.09, -0.45, 0.7), 0.02, caps=True)
+        pole(p, WOOD_DARK, (x, -0.45, 0.5), (x + 0.09, -0.45, 0.7), 0.02, caps=True)
+    face(p, WATER, [(-1.77, -0.47, 0.6), (-1.77, -0.43, 0.6), (-1.79, -0.42, 0.22), (-1.79, -0.48, 0.22)], (-1, 0, 0), kind="two")
+    grass_tuft(p, 0.5, 0.42, 0.9)
+    grass_tuft(p, -0.5, 0.3, 0.8)
+    base_stones(p, [(0.62, 0.1, 0.09), (-0.5, -0.85, 0.07)])
+    p.grade(ao_height=0.6, desat=0.05)
     p.finish()
+
+
+def banana_leaf(p, top, length, width, pitch, turn, droop, rng):
+    """One banana leaf from the top of the stem: a pale midrib, two blades that fold down
+    from it, a tip that droops, and torn notches along the edges as on a real plant."""
+    steps = 7
+    pts, faces = [], []
+    for i in range(steps + 1):
+        t = i / steps
+        x = t * length
+        z = pitch * x - droop * t * t * length
+        w = width * math.sin(math.pi * min(t * 1.08 + 0.04, 1.0)) ** 0.55 + 0.005
+        if i % 2 == 1 and 1 < i < steps:
+            w *= rng.uniform(0.7, 0.86)  # a tear
+        pts += [(x, w, z - w * 0.32), (x, 0.0, z + 0.02), (x, -w, z - w * 0.32)]
+    for i in range(steps):
+        a = i * 3
+        faces += [[a, a + 3, a + 4, a + 1], [a + 1, a + 4, a + 5, a + 2]]
+
+    def col(co, n, top=top, length=length):
+        d = math.dist((co.x, co.y, co.z), top) / length
+        return mix(BANANA_LEAF, BANANA_LEAF_TIP, min(d, 1.0))
+    p.poly(col, pts, faces, loc=top, rot=(0, 0, turn), jitter=0.06, kind="two")
+    # the midrib, a thin lighter strip lying on the leaf
+    rib = []
+    for i in range(steps + 1):
+        t = i / steps
+        x = t * length
+        z = pitch * x - droop * t * t * length + 0.03
+        rib += [(x, 0.012, z), (x, -0.012, z)]
+    p.poly(tint(BANANA_LEAF_TIP, 1.12), rib, [[i * 2, i * 2 + 2, i * 2 + 3, i * 2 + 1] for i in range(steps)],
+           loc=top, rot=(0, 0, turn), kind="two")
 
 
 def build_banana_trees():
-    """35 bituin: two banana plants, the taller one with a bunch and a purple heart."""
+    """35 bituin: a clump of three banana plants, the tallest with a bunch and a purple
+    heart, the smallest a young sucker. The stems are wrapped in leaf sheaths."""
     p = Part("BananaTrees", seed=44)
-    for (bx, by, h, s, bunch) in ((0.0, 0.0, 1.7, 1.0, True), (0.75, 0.5, 1.3, 0.8, False)):
-        p.cone(shade_z(tint(BANANA_TRUNK, 0.8), BANANA_TRUNK, 0.0, h), 7, 0.15 * s, 0.1 * s, h,
-               loc=(bx, by, h / 2))
+    rng = random.Random(45)
+    for (bx, by, h, s, bunch, leaves) in ((0.0, 0.0, 1.75, 1.0, True, 7), (0.75, 0.5, 1.3, 0.8, False, 6),
+                                          (-0.45, 0.55, 0.7, 0.5, False, 4)):
+        # The stem in three sheaths, each a little narrower and lighter than the one below.
+        for k in range(3):
+            z0, z1 = h * k / 3, h * (k + 1) / 3
+            r0 = (0.16 - 0.022 * k) * s
+            p.cone(shade_z(tint(BANANA_TRUNK, 0.78 + 0.1 * k), tint(BANANA_TRUNK, 0.95 + 0.08 * k), z0, z1),
+                   7, r0, r0 - 0.03 * s, z1 - z0 + 0.03, loc=(bx, by, (z0 + z1) / 2))
         top = (bx, by, h)
-        length = 1.3 * s
-        for k in range(6):
-            pts, faces = [], []
-            steps = 5
-            for i in range(steps + 1):
-                t = i / steps
-                x, z = t * length, 0.5 * t - 0.9 * t * t
-                w = 0.32 * s * math.sin(math.pi * min(t * 1.15, 1.0)) ** 0.6 + 0.01
-                pts += [(x, w, z), (x, 0.0, z + 0.03), (x, -w, z)]
-            for i in range(steps):
-                a = i * 3
-                faces += [[a, a + 3, a + 4, a + 1], [a + 1, a + 4, a + 5, a + 2]]
-            p.poly(lambda co, n, top=top, length=length: mix(BANANA_LEAF, BANANA_LEAF_TIP,
-                                                              math.dist((co.x, co.y, co.z), top) / length),
-                   pts, faces, loc=top, rot=(0, -0.4, k * math.pi / 3 + bx), jitter=0.05, kind="two")
+        for k in range(leaves):
+            turn = k * 2 * math.pi / leaves + bx * 2 + rng.uniform(-0.2, 0.2)
+            pitch = rng.uniform(0.25, 0.75) if k else 1.6  # one young leaf stands nearly upright
+            banana_leaf(p, top, 1.3 * s * (0.75 if not k else rng.uniform(0.9, 1.1)), 0.3 * s,
+                        pitch, turn, 0.75 if k else 0.15, rng)
         if bunch:
-            for k in range(8):
-                a = k * math.pi / 4
-                p.ico(BANANA_FRUIT, 0.05, loc=(bx + 0.28 + 0.07 * math.cos(a), by + 0.07 * math.sin(a),
-                                                h - 0.25 - 0.03 * (k % 3)), scale=(1, 1, 1.8))
-            p.rod(BANANA_TRUNK, (bx + 0.1, by, h - 0.05), (bx + 0.28, by, h - 0.2), 0.02)
-            p.cone(BANANA_HEART, 6, 0.07, 0.0, 0.18, loc=(bx + 0.28, by, h - 0.5), rot=(math.pi, 0, 0))
+            for row in range(3):
+                for k in range(5):
+                    a = k * 2 * math.pi / 5 + row * 0.6
+                    p.ico(tint(BANANA_FRUIT, 1.0 + 0.06 * row), 0.045,
+                          loc=(bx + 0.3 + 0.07 * math.cos(a), by + 0.07 * math.sin(a), h - 0.24 - 0.09 * row),
+                          scale=(1, 1, 1.9))
+            p.rod(BANANA_TRUNK, (bx + 0.08, by, h - 0.02), (bx + 0.3, by, h - 0.18), 0.022, segments=5)
+            p.rod(BANANA_TRUNK, (bx + 0.3, by, h - 0.18), (bx + 0.3, by, h - 0.52), 0.016, segments=5)
+            p.cone(BANANA_HEART, 6, 0.075, 0.0, 0.2, loc=(bx + 0.3, by, h - 0.62), rot=(math.pi, 0, 0))
+    grass_tuft(p, 0.3, -0.25)
+    grass_tuft(p, -0.3, -0.1, 0.8)
+    p.grade(ao_height=1.0, desat=0.06)
     p.finish()
 
 
+def hanging_plant(p, x, y, z_hook, low, high, flower=None, drop=0.38):
+    """A clay pot hung on a cord, its leaves spilling over the rim."""
+    z = z_hook - drop
+    pole(p, ROPE, (x, y, z_hook), (x, y, z), 0.008, sides=3)
+    p.cone(shade_z(tint(TERRACOTTA, 0.7), TERRACOTTA, z - 0.2, z), 6, 0.07, 0.11, 0.2, loc=(x, y, z - 0.1))
+    for k in range(5):
+        a = k * 2 * math.pi / 5 + x
+        d = (math.cos(a), math.sin(a))
+        _leaf(p, (x, y, z - 0.02), (x + d[0] * 0.26, y + d[1] * 0.26, z - 0.2 + 0.1 * (k % 2)), (-d[1], d[0], 0.0), 0.05, 0.12,
+              low, high)
+    if flower:
+        bead(p, flower, 0.04, (x, y, z + 0.06))
+
+
 def build_hammock():
-    """50 bituin: striped duyan between two posts. Origin at the ground, centre of the hammock."""
+    """50 bituin: a striped duyan between two posts, its cloth cupped and fringed, on fans
+    of cord; a pillow in it, a straw hat on one post and a pair of slippers kicked off
+    below. Origin at the ground, centre of the hammock."""
     p = Part("Hammock", seed=45)
     for x in (-1.5, 1.5):
+        base_stones(p, [(x + 0.13, 0.1, 0.1), (x - 0.11, -0.12, 0.08)])
         p.cone(shade_z(WOOD_WET, WOOD_DARK, 0.0, 0.5), 6, 0.08, 0.07, 1.6, loc=(x, 0, 0.8))
-        p.ico(WOOD_DARK, 0.09, loc=(x, 0, 1.6))
-    seg, half = 10, 1.1
+        p.cone(WOOD_DARK, 6, 0.092, 0.035, 0.1, loc=(x, 0, 1.65))
+        rope_wrap(p, x, 0, 1.3, 0.085)
+    seg, half = 12, 1.1
     sag = lambda x: 0.95 - 0.45 * (1 - (x / half) ** 2)
+    across = ((-0.42, 0.0), (-0.25, -0.075), (0.0, -0.11), (0.25, -0.075), (0.42, 0.0))  # the cloth cups a little
     for i in range(seg):
         x0, x1 = -half + i * 2 * half / seg, -half + (i + 1) * 2 * half / seg
-        pts = []
+        pts, faces = [], []
         for x in (x0, x1):
-            z = sag(x)
-            pts += [(x, -0.4, z), (x, 0.0, z - 0.08), (x, 0.4, z)]
-        p.poly(STRIPES[i % 3], pts, [[0, 3, 4, 1], [1, 4, 5, 2]], kind="two")
+            pts += [(x, y, sag(x) + dz) for (y, dz) in across]
+        for j in range(4):
+            faces.append([j, 5 + j, 6 + j, 1 + j])
+        p.poly(STRIPES[i % 3], pts, faces, kind="two", jitter=0.05)
+        for y in (-0.42, 0.42):  # the fringe along each edge
+            xm = (x0 + x1) / 2
+            face(p, (0.96, 0.92, 0.82), [(x0, y, sag(x0)), (x1, y, sag(x1)), (xm, y * 1.06, sag(xm) - 0.08)], (0, y, 0),
+                 kind="two")
     for sx in (-1, 1):
-        for y in (-0.35, 0.0, 0.35):
-            p.rod(ROPE, (sx * 1.5, 0, 1.35), (sx * half, y, sag(half) - 0.02), 0.012, segments=4)
+        for (y, dz) in across:
+            pole(p, ROPE, (sx * 1.5, 0, 1.34), (sx * half, y, sag(half) + dz), 0.011, sides=3)
+    px = -0.78
+    p.sphere((0.95, 0.93, 0.86), 0.17, u=6, v=4, loc=(px, 0, sag(px) - 0.03), scale=(1.0, 1.5, 0.5))
+    p.cone(lambda co, n: STRAW_DARK if n.z < -0.2 else mix(STRAW_DARK, STRAW, (co.z - 1.66) / 0.2), 9, 0.27, 0.03, 0.15,
+           loc=(1.5, 0.02, 1.76), rot=(0.22, 0.18, 0), jitter=0.05)
+    for k, (x, y, turn) in enumerate(((0.15, -0.58, 0.35), (0.34, -0.5, -0.2))):
+        p.box((0.84, 0.3, 0.26), (0.09, 0.21, 0.03), loc=(x, y, 0.015), rot=(0, 0, turn))
+        p.box((0.95, 0.92, 0.85), (0.1, 0.03, 0.035), loc=(x - 0.03 * math.sin(turn), y - 0.03 * math.cos(turn), 0.035),
+              rot=(0, 0, turn))
+    p.grade(ao_height=0.8, desat=0.04)
     p.finish()
 
 
 def build_net_rack():
-    """70 bituin: fishing nets drying over a bamboo pole on two A-frames, with floats, and a basket."""
+    """70 bituin: fishing nets drying over a bamboo pole on two A-frames. The net is open
+    mesh (crossing cords) with floats along its foot; a basket of the day's catch, a spare
+    basket, a coil of rope and a pair of paddles stand by."""
     p = Part("NetRack", seed=46)
     for x in (-1.2, 1.2):
-        p.rod(WOOD_DARK, (x, -0.45, 0.0), (x, 0.0, 1.5), 0.05)
-        p.rod(WOOD_DARK, (x, 0.45, 0.0), (x, 0.0, 1.5), 0.05)
-    p.rod(BAMBOO_GREEN, (-1.35, 0, 1.5), (1.35, 0, 1.5), 0.05, segments=7)
-    cols = 8
+        pole(p, WOOD_DARK, (x, -0.45, 0.0), (x, 0.04, 1.6), 0.05, sides=5, caps=True)
+        pole(p, WOOD_DARK, (x, 0.45, 0.0), (x, -0.04, 1.6), 0.05, sides=5, caps=True)
+        pole(p, tint(WOOD_DARK, 1.2), (x, -0.27, 0.6), (x, 0.27, 0.6), 0.03)
+        rope_wrap(p, x, 0, 1.44, 0.075, turns=2)
+    pole(p, BAMBOO_GREEN, (-1.42, 0, 1.5), (1.42, 0, 1.5), 0.05, sides=6, caps=True)
+    for x in (-0.7, 0.0, 0.7):
+        p.cone(BAMBOO_NODE, 6, 0.058, 0.058, 0.03, loc=(x, 0, 1.5), rot=(0, math.pi / 2, 0))
+    lines = 7
     for side in (-1, 1):
-        pts, faces = [], []
-        for i in range(cols + 1):
-            x = -1.1 + i * 2.2 / cols
-            wave = 0.06 * math.sin(i * 1.7)
-            pts += [(x, 0.02 * side, 1.48), (x, side * (0.22 + wave), 0.95), (x, side * (0.34 + wave), 0.4)]
-        for i in range(cols):
-            a = i * 3
-            faces += [[a, a + 3, a + 4, a + 1], [a + 1, a + 4, a + 5, a + 2]]
-        p.poly(NET, pts, faces, jitter=0.08, kind="two")
-        for i in range(0, cols + 1, 2):
-            x = -1.1 + i * 2.2 / cols
-            p.ico(FLOAT_ORANGE if (i // 2) % 2 == 0 else FLOAT_WHITE, 0.06,
-                  loc=(x, side * (0.36 + 0.06 * math.sin(i * 1.7)), 0.38))
-    p.cone(shade_z(tint(BAMBOO_B, 0.8), BAMBOO_B, 0.0, 0.3), 9, 0.22, 0.28, 0.3, loc=(0.9, -0.85, 0.15),
+        wave = lambda u: 0.05 * math.sin(u * 9.0)
+        top = lambda u: (-1.1 + 2.2 * u, 0.03 * side, 1.5)
+        mid = lambda u: (-1.1 + 2.2 * u, side * (0.22 + wave(u)), 0.95)
+        low = lambda u: (-1.1 + 2.2 * u, side * (0.34 + wave(u)), 0.42)
+        net = tint(NET, 1.3) if side < 0 else tint(NET, 1.12)
+        net_lattice(p, top(0), top(1), mid(1), mid(0), net, lines=lines, toward=(0, side, 0.3), slant=3 / lines)
+        net_lattice(p, mid(0), mid(1), low(1), low(0), net, lines=lines, toward=(0, side, 0.3), slant=3 / lines)
+        pole(p, tint(ROPE, 0.9), low(0), low(1), 0.012, sides=3)
+        for i in range(6):
+            u = i / 5
+            c = low(u)
+            bead(p, FLOAT_ORANGE if i % 2 == 0 else FLOAT_WHITE, 0.06, (c[0], c[1], c[2] - 0.03))
+    # A basket of fish, a spare basket, a coil of rope, two paddles against the frame.
+    weave = shade_z(tint(BAMBOO_B, 0.72), BAMBOO_A, 0.0, 0.3)
+    p.cone(lambda co, n: tint(BAMBOO_B, 0.5) if n.z > 0.9 else weave(co, n), 9, 0.22, 0.28, 0.3, loc=(0.9, -0.85, 0.15),
            jitter=0.05)
+    for k, (dx, dy) in enumerate(((-0.1, 0.03), (0.07, -0.07), (0.02, 0.11))):
+        fish_shape(p, (0.9 + dx, -0.85 + dy, 0.31 + 0.012 * k), 0.26, (0.62, 0.7, 0.76) if k % 2 else (0.78, 0.8, 0.82),
+                   (0, 0, 1), tail=1 if k % 2 else -1, flat=True)
+    p.cone(lambda co, n: tint(BAMBOO_B, 0.5) if n.z > 0.9 else weave(co, n), 8, 0.15, 0.19, 0.22, loc=(0.42, -0.98, 0.11),
+           jitter=0.05)
+    for k in range(3):
+        p.cone(tint(ROPE, 0.88 + 0.07 * k), 7, 0.2 - 0.035 * k, 0.2 - 0.035 * k, 0.045, loc=(-0.75, -0.8, 0.025 + 0.045 * k))
+    paddle(p, (-1.5, 0.75, 0.0), (-1.24, 0.22, 1.42))
+    paddle(p, (-0.9, 0.85, 0.0), (-1.16, 0.2, 1.36), tint(WOOD, 0.85))
+    p.grade(ao_height=0.8, desat=0.04)
     p.finish()
 
 
-def hen(p, x, y, angle, colour):
+def hen(p, x, y, angle, colour, s=1.0, rooster=False, z=0.0):
+    """A hen (or a rooster): round body, a wing on each side, a fan of tail feathers, a red
+    comb and wattle, standing on two thin legs."""
     f = (math.cos(angle), math.sin(angle))
-    p.ico(colour, 0.14, loc=(x, y, 0.2), scale=(1.2, 1.0, 1.0), jitter=0.04)
-    hx, hy = x + f[0] * 0.17, y + f[1] * 0.17
-    p.ico(colour, 0.07, loc=(hx, hy, 0.33))
-    p.box(COMB, (0.03, 0.06, 0.05), loc=(hx, hy, 0.41), rot=(0, 0, angle))
-    p.cone(BEAK, 4, 0.025, 0.0, 0.06, loc=(hx + f[0] * 0.08, hy + f[1] * 0.08, 0.32),
-           rot=(0, math.pi / 2, angle))
-    p.cone(tint(colour, 0.8), 5, 0.06, 0.0, 0.14, loc=(x - f[0] * 0.15, y - f[1] * 0.15, 0.3),
-           rot=(-f[1] * 0.6, f[0] * 0.6, 0))
+    side = (-f[1], f[0])
+    dark = tint(colour, 0.78)
+    p.ico(colour, 0.14 * s, loc=(x, y, z + 0.2 * s), scale=(1.12, 1.12, 1.0), jitter=0.04)
+    hx, hy, hz = x + f[0] * 0.16 * s, y + f[1] * 0.16 * s, z + 0.34 * s
+    p.ico(colour, 0.07 * s, loc=(hx, hy, hz))
+    face(p, COMB, [(hx - f[0] * 0.05 * s, hy - f[1] * 0.05 * s, hz + 0.05 * s), (hx + f[0] * 0.05 * s, hy + f[1] * 0.05 * s, hz + 0.05 * s),
+                   (hx + f[0] * 0.01 * s, hy + f[1] * 0.01 * s, hz + (0.15 if rooster else 0.11) * s)], side + (0,), kind="two")
+    face(p, COMB, [(hx + f[0] * 0.05 * s, hy + f[1] * 0.05 * s, hz - 0.02 * s), (hx + f[0] * 0.07 * s, hy + f[1] * 0.07 * s, hz - 0.03 * s),
+                   (hx + f[0] * 0.05 * s, hy + f[1] * 0.05 * s, hz - 0.09 * s)], side + (0,), kind="two")
+    bx, by = hx + f[0] * 0.065 * s, hy + f[1] * 0.065 * s
+    face(p, BEAK, [(bx + side[0] * 0.02 * s, by + side[1] * 0.02 * s, hz), (bx - side[0] * 0.02 * s, by - side[1] * 0.02 * s, hz),
+                   (bx + f[0] * 0.06 * s, by + f[1] * 0.06 * s, hz - 0.015 * s)], (0, 0, 1), kind="two")
     for k in (-1, 1):
-        lx, ly = x - f[1] * 0.05 * k, y + f[0] * 0.05 * k
-        p.rod(BEAK, (lx, ly, 0.0), (lx, ly, 0.1), 0.012, segments=4)
+        bead(p, (0.08, 0.06, 0.05), 0.012 * s, (hx + f[0] * 0.035 * s + side[0] * k * 0.055 * s,
+                                               hy + f[1] * 0.035 * s + side[1] * k * 0.055 * s, hz + 0.015 * s))
+        wx, wy = x + side[0] * k * 0.135 * s, y + side[1] * k * 0.135 * s  # a wing
+        face(p, dark, [(wx + f[0] * 0.09 * s, wy + f[1] * 0.09 * s, z + 0.27 * s), (wx - f[0] * 0.13 * s, wy - f[1] * 0.13 * s, z + 0.25 * s),
+                       (wx - f[0] * 0.07 * s, wy - f[1] * 0.07 * s, z + 0.14 * s), (wx + f[0] * 0.07 * s, wy + f[1] * 0.07 * s, z + 0.17 * s)],
+             (side[0] * k, side[1] * k, 0.2), kind="two")
+        lx, ly = x + side[0] * 0.05 * k * s, y + side[1] * 0.05 * k * s
+        pole(p, BEAK, (lx, ly, z), (lx, ly, z + 0.1 * s), 0.011 * s, sides=3)
+    tail = (0.12, 0.2, 0.16) if rooster else dark
+    tx, ty = x - f[0] * 0.12 * s, y - f[1] * 0.12 * s
+    for k in (-1, 0, 1):  # the tail: a fan of three feathers
+        tip = (tx - f[0] * (0.16 if rooster else 0.12) * s + side[0] * k * 0.06 * s,
+               ty - f[1] * (0.16 if rooster else 0.12) * s + side[1] * k * 0.06 * s, z + (0.5 if rooster else 0.4) * s - abs(k) * 0.04 * s)
+        face(p, tint(tail, 1.0 + 0.12 * k), [(tx + side[0] * 0.03 * s, ty + side[1] * 0.03 * s, z + 0.24 * s),
+                                             (tx - side[0] * 0.03 * s, ty - side[1] * 0.03 * s, z + 0.24 * s), tip], f + (0.3,), kind="two")
+
+
+def chick(p, x, y, angle):
+    """A yellow chick: two little balls and a beak."""
+    f = (math.cos(angle), math.sin(angle))
+    bead(p, (0.98, 0.86, 0.34), 0.05, (x, y, 0.055))
+    bead(p, (1.0, 0.9, 0.42), 0.035, (x + f[0] * 0.045, y + f[1] * 0.045, 0.105))
+    face(p, BEAK, [(x + f[0] * 0.07, y + f[1] * 0.07, 0.115), (x + f[0] * 0.07, y + f[1] * 0.07, 0.095),
+                   (x + f[0] * 0.105, y + f[1] * 0.105, 0.1)], (-f[1], f[0], 0), kind="two")
 
 
 def build_chicken_coop():
-    """95 bituin: small bamboo coop on stilts with a ramp, and three hens."""
+    """95 bituin: a small bamboo coop on stilts: slatted walls you can see into, a nipa roof
+    laid in layers, a nesting box with two eggs, a ramp with cleats and a feeding trough;
+    three hens and two chicks scratch about and a rooster stands on the roof."""
     p = Part("ChickenCoop", seed=47)
-    for x in (-0.5, 0.5):
-        for y in (-0.35, 0.35):
-            p.cone(WOOD_DARK, 6, 0.05, 0.05, 0.35, loc=(x, y, 0.175))
-    p.box(BAMBOO_B, (1.2, 0.9, 0.7), loc=(0, 0, 0.7), jitter=0.04)
-    for i in range(6):
-        p.box(BAMBOO_A if i % 2 else BAMBOO_B, (0.2, 0.04, 0.7), loc=(-0.5 + i * 0.2, -0.46, 0.7), jitter=0.03)
-    p.box(WOOD_DARK, (0.3, 0.04, 0.35), loc=(0.3, -0.49, 0.6))
-    for s in (-1, 1):
-        p.box(shade_z(NIPA_EDGE, NIPA_A, 0.95, 1.3), (1.45, 0.62, 0.06), loc=(0, s * 0.25, 1.16),
-              rot=(s * 0.6, 0, 0), jitter=0.03)
-    p.rod(WOOD_DARK, (-0.72, 0, 1.33), (0.72, 0, 1.33), 0.04)
-    p.box(WOOD, (0.25, 0.7, 0.04), loc=(0.3, -0.75, 0.2), rot=(-0.57, 0, 0))
-    for (x, y, a), c in zip(((0.95, -0.6, math.pi + 0.3), (-0.8, -0.75, 0.4), (0.15, -1.3, -1.2)), HEN_COLOURS):
+    rng = random.Random(48)
+    for x in (-0.55, 0.55):
+        for y in (-0.4, 0.4):
+            pole(p, shade_z(WOOD_WET, WOOD_DARK, 0.0, 0.3), (x, y, 0.0), (x, y, 1.08), 0.045, sides=5)
+    p.box(WOOD, (1.3, 1.0, 0.07), loc=(0, 0, 0.35), jitter=0.04)
+    X, Y, Z0, Z1 = 0.6, 0.45, 0.385, 1.05
+    for (a, b, out, n) in (((-X, -Y), (X, -Y), (0, -1), 9), ((X, Y), (-X, Y), (0, 1), 9),
+                           ((-X, Y), (-X, -Y), (-1, 0), 7), ((X, -Y), (X, Y), (1, 0), 7)):
+        face(p, DARK_INSIDE, [(a[0], a[1], Z0), (b[0], b[1], Z0), (b[0], b[1], Z1), (a[0], a[1], Z1)], (out[0], out[1], 0))
+        for i in range(n):  # upright slats with gaps between them
+            if out == (0, -1) and 5 <= i <= 6:
+                continue      # the pop-hole
+            f0, f1 = (i + 0.14) / n, (i + 0.86) / n
+            c = BAMBOO_A if i % 2 else BAMBOO_B
+            q = lambda f, z, a=a, b=b, out=out: (a[0] + (b[0] - a[0]) * f + out[0] * 0.02, a[1] + (b[1] - a[1]) * f + out[1] * 0.02, z)
+            face(p, c, [q(f0, Z0), q(f1, Z0), q(f1, Z1), q(f0, Z1)], (out[0], out[1], 0), jitter=0.06)
+        for z in (Z0 + 0.03, Z1 - 0.03):
+            batten(p, tint(BAMBOO_B, 0.8), a, b, z, out, h=0.05, proud=0.035)
+    face(p, BAMBOO_B, [(0.07, -Y - 0.02, 0.7), (0.33, -Y - 0.02, 0.7), (0.33, -Y - 0.02, Z1), (0.07, -Y - 0.02, Z1)], (0, -1, 0), jitter=0.05)
+    thatch_roof(p, 1.56, 0.68, 0.98, 1.4, NIPA_A, NIPA_EDGE, strips=3, teeth=7, rng=rng, crossed=False, weights=False,
+                s=0.5)
+    for x in (-0.6, 0.6):
+        face(p, tint(BAMBOO_B, 0.9), [(x, -Y, Z1), (x, Y, Z1), (x, 0, 1.36)], (x, 0, 0))
+    # The nesting box on the side, its lid propped open, two eggs in the straw.
+    p.box(WOOD, (0.34, 0.5, 0.26), loc=(X + 0.18, 0.05, 0.56), jitter=0.05)
+    face(p, STRAW, [(X + 0.03, -0.17, 0.692), (X + 0.33, -0.17, 0.692), (X + 0.33, 0.27, 0.692), (X + 0.03, 0.27, 0.692)], (0, 0, 1))
+    for k in (0, 1):
+        bead(p, (0.97, 0.94, 0.86), 0.038, (X + 0.14 + 0.09 * k, 0.0 + 0.1 * k, 0.72), scale=(1, 1, 1.25))
+    face(p, tint(WOOD, 0.85), [(X + 0.01, -0.2, 0.7), (X + 0.01, 0.3, 0.7), (X + 0.2, 0.3, 0.98), (X + 0.2, -0.2, 0.98)], (1, 0, 0.6), kind="two")
+    for y in (-0.2, 0.3):
+        pole(p, WOOD_DARK, (X + 0.3, y, 0.0), (X + 0.3, y, 0.44), 0.025)
+    # The ramp with its cleats, and a trough.
+    p.box(WOOD, (0.25, 0.78, 0.04), loc=(0.2, -0.82, 0.2), rot=(0.5, 0, 0))
+    for k in range(4):
+        t = (k + 0.5) / 4
+        p.box(WOOD_DARK, (0.25, 0.03, 0.025), loc=(0.2, -0.5 - 0.66 * t, 0.39 - 0.36 * t))
+    p.box(tint(WOOD, 0.9), (0.5, 0.14, 0.07), loc=(-0.55, -0.95, 0.035), rot=(0, 0, 0.2))
+    face(p, (0.9, 0.78, 0.4), [(-0.77, -1.03, 0.072), (-0.33, -0.94, 0.072), (-0.345, -0.87, 0.072), (-0.785, -0.96, 0.072)], (0, 0, 1))
+    for (x, y, a), c in zip(((0.95, -0.6, math.pi + 0.3), (-0.8, -0.72, -1.2), (0.6, -1.3, -1.9)), HEN_COLOURS):
         hen(p, x, y, a, c)
+    chick(p, -0.25, -1.2, 0.6)
+    chick(p, -0.05, -1.08, 2.4)
+    hen(p, -0.2, 0.0, math.pi * 0.85, (0.74, 0.36, 0.14), s=1.15, rooster=True, z=1.5)
+    grass_tuft(p, -0.72, 0.5, 0.9)
+    grass_tuft(p, 0.75, 0.52, 0.8)
+    p.grade(ao_height=0.7, desat=0.04)
     p.finish()
 
 
@@ -3461,7 +4792,7 @@ def flag_string(p, a, b, sag, rng):
     """A string of banderitas: rope sagging from a to b with small triangle flags."""
     pts = sag_points(a, b, sag, 8)
     for i in range(8):
-        p.rod(ROPE, pts[i], pts[i + 1], 0.01, segments=4)
+        pole(p, ROPE, pts[i], pts[i + 1], 0.01, sides=3)
     length = (Vector(b) - Vector(a)).length
     count = max(3, int(length / 0.32))
     u = (Vector(b) - Vector(a)).normalized()
@@ -3472,32 +4803,81 @@ def flag_string(p, a, b, sag, rng):
         p.poly(col, [tuple(v) for v in tri], [[0, 1, 2]], kind="two")
 
 
+class Addon:
+    """A decoration built with the house kit: one picture (one surface) and the shapes the
+    child walks on."""
+
+    def __init__(self, name, seed):
+        self.shell = Part(name, seed=seed)
+        self.lid = self.shell
+        self.shell.force_kind = "two"
+        self.solid = Solid(name + "Solid")
+        self.cam = Solid(name + "Unused")  # not exported
+
+    def finish(self):
+        self.shell.grade()
+        self.shell.finish()
+        self.solid.finish()
+
+
 def build_kubo_upgrade():
-    """125 bituin: side porch with railing, roof and steps on the hut's +X side, and banderitas
-    strung from two bamboo poles to the roof. Origin = the hut's origin."""
-    p = Part("KuboUpgrade", seed=48)
+    """125 bituin: a side porch (balkon) on the hut's -X side, level with its floor: a deck
+    of bamboo slats on posts under its own small nipa roof, a rail, a bench, a hanging
+    plant and bamboo steps the child can climb; and banderitas strung along the hut's front
+    eave for the fiesta. Origin = the hut's origin."""
+    h = Addon("KuboUpgrade", seed=48)
+    p = h.shell
     rng = random.Random(49)
-    p.box(WOOD, (1.25, 2.6, 0.16), loc=(1.975, 0, 1.12), jitter=0.04)
-    for y in (-1.15, 1.15):
-        p.cone(shade_z(WOOD_WET, WOOD_DARK, 0.0, 0.6), 6, 0.09, 0.09, 1.05, loc=(2.5, y, 0.52))
-        p.cone(WOOD_DARK, 6, 0.06, 0.06, 1.15, loc=(2.55, y, 1.78))
-    for y in (-0.4, 0.4):
-        p.rod(WOOD_DARK, (2.55, y, 1.2), (2.55, y, 1.65), 0.035)
-    p.rod(WOOD_DARK, (1.6, 1.25, 1.2), (1.6, 1.25, 1.65), 0.035)
-    p.rod(BAMBOO_A, (2.55, -1.2, 1.65), (2.55, 1.2, 1.65), 0.035)
-    p.rod(BAMBOO_A, (1.35, 1.25, 1.65), (2.55, 1.25, 1.65), 0.035)
-    p.box(shade_z(NIPA_EDGE, NIPA_A, 2.3, 2.6), (1.5, 2.9, 0.08), loc=(2.05, 0, 2.5), rot=(0, 0.32, 0), jitter=0.03)
-    p.box(WOOD, (0.6, 0.35, 0.12), loc=(2.0, -1.5, 0.8), jitter=0.05)
-    p.box(WOOD, (0.6, 0.35, 0.12), loc=(2.0, -1.82, 0.4), jitter=0.05)
-    left, right = (-2.5, -3.4, 3.0), (2.9, -3.4, 3.0)
-    for x, y, z in (left, right):
-        p.rod(BAMBOO_GREEN, (x, y, 0.0), (x, y, z), 0.05, segments=7)
-    corner_l, corner_r = (-1.73, -1.73, 2.68), (1.73, -1.73, 2.68)
-    flag_string(p, left, corner_l, 0.25, rng)
-    flag_string(p, corner_l, corner_r, 0.15, rng)
-    flag_string(p, corner_r, right, 0.25, rng)
-    p.grade()
-    p.finish()
+    F = HUT_FLOOR
+    CX, HX, HY = -4.35, 1.35, 1.6            # the porch roof's middle and half sizes at its eaves
+    EAVE, PITCH = F + 1.85, 0.75
+    # The little roof first (it is made round the origin, then moved over the deck).
+    hip_roof(h, HX, HY, EAVE, EAVE + HY * PITCH, 0.4, NIPA_A, NIPA_EDGE, rng, strips=4, teeth=(6, 7))
+    bmesh.ops.translate(p.bm, verts=p.bm.verts[:], vec=(CX, 0.0, 0.0))
+    x0, x1, y0, y1 = -5.6, -(HUT_W + 0.3), -1.5, 1.5
+    stone = lambda co, n: mix(mix(ROCK_LOW, ROCK_HIGH, co.z / 0.2), MOSS, 0.3 if n.z > 0.8 else 0.0)
+    post = shade_z(WOOD_WET, tint(BAMBOO_B, 0.78), 0.0, 0.9)
+    for x in (x0 + 0.08, x1 - 0.62):
+        for y in (y0 + 0.1, y1 - 0.1):
+            p.boulder(stone, 0.2, loc=(x, y, 0.04), scale=(1, 1, 0.6), jitter=0.05)
+            pole(p, post, (x, y, -0.8), (x, y, F), 0.08, sides=6)
+            pole(p, shade_z(tint(BAMBOO_B, 0.78), tint(BAMBOO_B, 0.95), F, EAVE), (x, y, F), (x, y, EAVE + 0.25), 0.07, sides=6)
+    p.box(tint(BAMBOO_B, 0.9), (x1 - x0, y1 - y0, 0.14), loc=((x0 + x1) / 2, 0, F - 0.07), jitter=0.05)
+    for y in (y0 + 0.12, y1 - 0.12):
+        pole(p, tint(BAMBOO_B, 0.62), (x0 - 0.1, y, F - 0.26), (x1, y, F - 0.26), 0.06, sides=5, caps=True)
+    floor_slats(p, x0, x1, y0, y1, F + 0.006, 9, (tint(BAMBOO_A, 0.92), tint(BAMBOO_B, 0.92)))
+    # The rail on the outer side and at the back; the front is open at the steps.
+    RZ = F + 0.9
+    sx, sw = CX, 1.2
+    spans = [((x0 + 0.08, y0 + 0.1), (x0 + 0.08, y1 - 0.1)), ((x0 + 0.08, y1 - 0.1), (x1 - 0.62, y1 - 0.1)),
+             ((x0 + 0.08, y0 + 0.1), (sx - sw / 2 - 0.05, y0 + 0.1)), ((sx + sw / 2 + 0.05, y0 + 0.1), (x1 - 0.62, y0 + 0.1))]
+    for (a, b) in spans:
+        pole(p, BAMBOO_A, (a[0], a[1], RZ), (b[0], b[1], RZ), 0.038, caps=True)
+        pole(p, BAMBOO_B, (a[0], a[1], F + 0.45), (b[0], b[1], F + 0.45), 0.028)
+        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        if math.hypot(b[0] - a[0], b[1] - a[1]) > 1.2:
+            pole(p, BAMBOO_B, (mid[0], mid[1], F), (mid[0], mid[1], RZ), 0.03)
+    bamboo_stairs(h, sx, sw, (y0, F), (y0 - 1.5, 0.0), 6)
+    # A bench along the back rail with a water jar, and a plant hung from the roof.
+    p.box(tint(BAMBOO_B, 0.95), (1.5, 0.34, 0.05), loc=(CX, y1 - 0.38, F + 0.42))
+    for x in (CX - 0.62, CX + 0.62):
+        p.box(tint(BAMBOO_B, 0.7), (0.06, 0.3, 0.4), loc=(x, y1 - 0.38, F + 0.2))
+    jar(p, CX + 0.4, y1 - 0.38, F + 0.445, 0.5)
+    hanging_plant(p, x0 + 0.5, y0 + 0.45, EAVE + 0.2, GLOSSY_DARK, GLOSSY_LIGHT, flower=FLOWERS[0], drop=0.55)
+    # Banderitas along the hut's front eave, and from its corner to the porch.
+    eave_z = F + 2.3 + 0.05 - 0.75 * 1.05
+    left, right = (-(HUT_W + 0.75), -(HUT_D + 0.78), eave_z + 0.02), (HUT_W + 0.75, -(HUT_D + 0.78), eave_z + 0.02)
+    flag_string(p, left, right, 0.22, rng)
+    flag_string(p, left, (x0 + 0.08, y0 + 0.1, EAVE + 0.2), 0.2, rng)
+    # What the child walks on and bumps into.
+    s = h.solid
+    s.box(x0, x1, y0, y1, F - 0.3, F)
+    s.box(x0, x0 + 0.22, y0, y1, F, RZ + 0.1)
+    s.box(x0, x1, y1 - 0.6, y1, F, RZ + 0.1)          # the back rail and the bench
+    s.box(x0, sx - sw / 2, y0, y0 + 0.22, F, RZ + 0.1)
+    s.box(sx + sw / 2, x1, y0, y0 + 0.22, F, RZ + 0.1)
+    s.box(x1 - 0.5, x1, -0.35, 0.95, F, F + 1.7)       # under the hut's propped window: no head-bumping
+    h.finish()
 
 
 MODELS = [

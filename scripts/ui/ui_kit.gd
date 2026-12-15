@@ -236,6 +236,10 @@ static func draw_frond(canvas: CanvasItem, base: Vector2, angle: float, length: 
 	for i in steps + 1:
 		var t := float(i) / steps
 		spine.append(base + dir * length * t + side * bend * length * t * t)
+	# Every leaflet and the stem go to the screen as one list of triangles: one draw call
+	# for the frond instead of one for each leaflet (27 a frond; the HUD has four fronds).
+	var points := PackedVector2Array()
+	var colours := PackedColorArray()
 	for i in range(2, steps):
 		var t := float(i) / steps
 		var p := spine[i]
@@ -244,8 +248,20 @@ static func draw_frond(canvas: CanvasItem, base: Vector2, angle: float, length: 
 		var reach := length * 0.32 * sin(PI * t) + 8.0
 		for s: float in [-1.0, 1.0]:
 			var tip := p + across * s * reach + along * reach * 0.55
-			canvas.draw_colored_polygon(PackedVector2Array([p - along * 6.0, tip, p + along * 10.0]), LEAF if s > 0 else LEAF_DARK)
-	canvas.draw_polyline(spine, LEAF_DARK, 4.0, true)
+			var colour := LEAF if s > 0 else LEAF_DARK
+			points.append_array([p - along * 6.0, tip, p + along * 10.0])
+			colours.append_array([colour, colour, colour])
+	for i in steps:  # the stem, 4 wide
+		var across := (spine[i + 1] - spine[i]).normalized().orthogonal() * 2.0
+		points.append_array([spine[i] - across, spine[i] + across, spine[i + 1] + across,
+				spine[i] - across, spine[i + 1] + across, spine[i + 1] - across])
+		for k in 6:
+			colours.append(LEAF_DARK)
+	var indices := PackedInt32Array()
+	indices.resize(points.size())
+	for i in points.size():
+		indices[i] = i
+	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices, points, colours)
 
 
 ## A round blue top button (home, sound) like the start screen's, with its picture.

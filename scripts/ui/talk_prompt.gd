@@ -1,6 +1,6 @@
 class_name TalkPrompt
 extends Control
-## A speech bubble ("Usap" [Talk], "Pasok" at the hut, "Sakay" at the dock) floating over
+## A speech bubble ("Usap" [Talk], "Buksan" at the chest in the hut, "Sakay" at the dock) floating over
 ## the nearest person or place the child can talk to, once the child comes within REACH
 ## metres of it. The talk still opens by itself when the child walks right up; the bubble
 ## shows that something is there, and a tap on it opens the talk from where the child

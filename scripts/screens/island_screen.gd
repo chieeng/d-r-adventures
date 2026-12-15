@@ -76,6 +76,7 @@ var _asked: TalkSpot  ## the spot whose talk bubble the child tapped (opens from
 var _leaving := false
 var _message_left := 0.0
 var _time := 0.0
+var _houses: Array = []  ## the village's houses, which the child can walk into (WalkInHouse)
 
 @onready var _player: Node3D = $Player
 @onready var _camera: FollowCamera = $Camera
@@ -138,6 +139,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	_spin_signs()
 	_fly_gulls()
+	WalkInHouse.track(_houses, _player.global_position, _camera)
 	if _message_left > 0.0:
 		_message_left -= delta
 		if _message_left <= 0.0:
@@ -227,7 +229,7 @@ func choose(station_id: String) -> bool:
 	_hud.talk_panel.close()
 	_hud.joystick.visible = false
 	_player.joystick_direction = Vector2.ZERO
-	_player.set_process(false)
+	_player.set_moving(false)
 	var person: Node3D = _villagers[station_id]
 	_camera.focus_point = person.global_position + Vector3(0, 1.3, 0)
 	var glide := create_tween()
@@ -546,6 +548,7 @@ func _greet(talk_id: String) -> void:
 ## The island model has no collision of its own; the child's ground check needs it.
 ## The stream and the spring pool are walked through, so the water gets none.
 func _add_ground_collision(root: Node) -> void:
+	PondWater.apply(root)  # ripples of light on the ponds and streams
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		if not String(mesh.name).contains("Water") and not String(mesh.name).contains("Canopy") and not String(mesh.name).contains("Foam"):
 			mesh.create_trimesh_collision()
@@ -554,19 +557,36 @@ func _add_ground_collision(root: Node) -> void:
 ## Huts, palms, the cat and the villagers' places stand on the ground wherever it is
 ## (the hill and the stream banks are not flat). Rocks and gulls keep their height.
 ## The village's houses in the island's own style (IslandLooks.house).
+## The child can walk into them (WalkInHouse), so each island has its own places for them
+## (IslandLooks.HUB_HOUSES), and the village palms that would stand in one are moved.
 func _build_houses(id: String) -> void:
-	for hut_name in ["Hut1", "Hut2"]:
-		var hut := get_node_or_null("Village/" + hut_name) as Node3D
+	var spots := IslandLooks.hub_houses(id)
+	var names := ["Hut1", "Hut2"]
+	for i in names.size():
+		var hut := get_node_or_null("Village/" + names[i]) as Node3D
 		if hut == null:
 			continue
 		var old := hut.get_node_or_null("Model")
 		if old:
 			hut.remove_child(old)
 			old.free()
-		var model: Node3D = IslandLooks.house(id).instantiate()
+		var spot: Vector3 = spots[i]
+		hut.position = Vector3(spot.x, hut.position.y, spot.z)
+		hut.rotation = Vector3(0, deg_to_rad(spot.y), 0)
+		hut.scale = Vector3.ONE
+		hut.remove_meta("block_radius")  # its floor and walls stop the child now
+		var shadow := hut.get_node_or_null("BlobShadow") as Node3D
+		if shadow:
+			shadow.scale = Vector3(6.6, 1, 6.6)
+		var model := IslandLooks.new_house(id, true)
 		model.name = "Model"
 		hut.add_child(model)
-		hut.set_meta("block_radius", IslandLooks.house_radius(id))
+		_houses.append(WalkInHouse.prepare(model))
+	var moves: Dictionary = IslandLooks.HUB_PALMS.get(id, {})
+	for palm_name: String in moves:
+		var palm := get_node_or_null("Village/" + palm_name) as Node3D
+		if palm:
+			palm.position = Vector3(moves[palm_name].x, palm.position.y, moves[palm_name].y)
 
 
 func _settle_on_ground() -> void:
@@ -584,5 +604,5 @@ func _settle_on_ground() -> void:
 ## Height of the ground (or the dock) at a point, or NAN over the sea.
 func ground_height(x: float, z: float) -> float:
 	var hit := get_world_3d().direct_space_state.intersect_ray(
-			PhysicsRayQueryParameters3D.create(Vector3(x, 30, z), Vector3(x, -5, z)))
+			PhysicsRayQueryParameters3D.create(Vector3(x, 30, z), Vector3(x, -5, z), WalkInHouse.GROUND))
 	return NAN if hit.is_empty() else float(hit.position.y)

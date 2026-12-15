@@ -150,7 +150,7 @@ func _check_talk_bubble() -> void:
 	check(not prompt.bubble_rect().intersects(hud.stats.content_rect()), "the bubble is not under the coins box")
 	check(not hud.talk_panel.visible, "his talk is not open yet")
 	check_eq(spot.prompt_text(), Texts.TALK_PROMPT, "it says Usap")
-	check_eq(home.get_node("TalkSpots/Hut").prompt_text(), "Pasok", "the hut's says Pasok")
+	check_eq(home.get_node("TalkSpots/Hut").prompt_text(), "Buksan", "the hut's chest says Buksan")
 	check_eq(home.get_node("TalkSpots/Dock").prompt_text(), "Sakay", "the dock's says Sakay")
 	check(home.new_signs().has("mang_ambo") and not home.get_node("New_mang_ambo").visible,
 			"the bubble takes the place of his \"!\"")

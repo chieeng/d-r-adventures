@@ -491,8 +491,8 @@ func _build_ground() -> void:
 	sea.material_override = load("res://assets/materials/sea.tres")
 	sea.position = Vector3(-46, -0.1, 0)
 	ground.add_child(sea)
-	for hut: Vector3 in [Vector3(-10, 20, 1.5), Vector3(-9.5, 140, 8.5)]:  # x, turn, z: the hub's houses, a step back from the road
-		var model: Node3D = IslandLooks.house("daw_raw").instantiate()
+	for hut: Vector3 in IslandLooks.hub_houses("daw_raw"):  # x, turn, z: the hub's houses, a step back from the road
+		var model := IslandLooks.new_house("daw_raw", false)
 		model.position = Vector3(hut.x, 1.25, hut.z)
 		model.rotation_degrees.y = hut.y
 		ground.add_child(model)
