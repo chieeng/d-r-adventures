@@ -24,9 +24,24 @@ On a computer, drag the on-screen joystick with the mouse or use the arrow keys.
 
 | Part | Requirement | State |
 |---|---|---|
-| Project setup, home island (Isla Tahanan) scenery | — | Done |
-| 8 home-island decorations, unlocked by bituin | REQ-103 (part) | Done (preview slider until profiles exist) |
-| Joystick walking, talks at the hut, Mang Ambo and the dock | REQ-102 | Done (answers show "Malapit na!" until the next screens exist) |
+| Start screen, learner codes, several learners on one device | REQ-101 | Done |
+| Home island (Isla Tahanan): joystick walking, talks with Mang Ambo, at the hut and at the dock | REQ-102 | Done |
+| Isla Ko: 8 decorations, 4 shirt colours, daily stamps, catch journal | REQ-103 | Done |
+| Sailing between islands, buoys, locked islands | REQ-104 | Done |
+| Island hub with villagers and station signs | REQ-105 | Done |
+| Isla Bukal (din/rin): Pampang, Palengke, Paligsahan | REQ-106 to REQ-108 | Done |
+| Learning core: rule engine, item-bank check, fading help, feedback after a miss, spaced review, mastery gate, rewards | REQ-109 to REQ-115 | Done (174 sentences in play; none checked by a Filipino teacher yet) |
+| Boat upgrade by Mang Ambo | REQ-201 | Done |
+| Isla Loro (daw/raw): Takbo and its Paligsahan | REQ-202 to REQ-204 | Done |
+| Laot (three-word choice) | REQ-205 | Placeholder that says "Malapit na" |
+| Isla Kabibe (dito/rito, diyan/riyan) | REQ-301 | Playable with the fishing game; its own mini-game is not designed yet |
+| Island 4 (doon/roon and the exceptions) and the mixed-review island | REQ-401 to REQ-403 | Not built (only the exception rule and the spiny fish) |
+| Research log and ZIP export | REQ-501, REQ-502 | Done |
+| Android build | REQ-503 to REQ-506, REQ-516 | Debug APK builds for arm64-v8a and armeabi-v7a; speed not yet measured on the minimum phone |
+
+The scripts in `tests/` check the game without a person playing it: `run_tests.gd` (the
+learning rules) and `smoke_play.gd` (an automated play-through of three islands) run
+headless; the others open a window. See the top of each file for its command.
 
 ## Folders
 
